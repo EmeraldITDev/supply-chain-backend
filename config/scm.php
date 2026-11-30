@@ -20,4 +20,8 @@ return [
         'LOGISTICS_NOTIFICATION_CC_EMAILS',
         'joseph.akinyanmi@emeraldcfze.com'
     ))))),
+    // Hard mute for every email addressed to Lazarus Angbazo. While true, the
+    // per-event switches under Settings > Lazarus email are ignored. Set
+    // LAZARUS_EMAILS_MUTED=false once he starts using the platform.
+    'lazarus_emails_muted' => filter_var(env('LAZARUS_EMAILS_MUTED', true), FILTER_VALIDATE_BOOLEAN),
 ];

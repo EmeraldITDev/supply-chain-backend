@@ -75,9 +75,17 @@ class LazarusNotificationSettings
         self::$enabledCache = null;
     }
 
+    /**
+     * True while every email to Lazarus is blocked, whatever the switches say.
+     */
+    public static function muted(): bool
+    {
+        return (bool) config('scm.lazarus_emails_muted', true);
+    }
+
     public static function enabled(string $key): bool
     {
-        if (! array_key_exists($key, self::TOGGLES)) {
+        if (self::muted() || ! array_key_exists($key, self::TOGGLES)) {
             return false;
         }
 

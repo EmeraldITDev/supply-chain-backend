@@ -52,6 +52,7 @@ class LazarusNotificationSettingsController extends Controller
             'message' => 'Lazarus email settings saved.',
             'data' => [
                 'email' => LazarusNotificationSettings::EMAIL,
+                'muted' => LazarusNotificationSettings::muted(),
                 'toggles' => $toggles,
             ],
         ]);
@@ -67,12 +68,13 @@ class LazarusNotificationSettingsController extends Controller
     }
 
     /**
-     * @return array{email: string, toggles: list<array{key: string, label: string, description: string, enabled: bool}>}
+     * @return array{email: string, muted: bool, toggles: list<array{key: string, label: string, description: string, enabled: bool}>}
      */
     private function payload(): array
     {
         return [
             'email' => LazarusNotificationSettings::EMAIL,
+            'muted' => LazarusNotificationSettings::muted(),
             'toggles' => LazarusNotificationSettings::all(),
         ];
     }

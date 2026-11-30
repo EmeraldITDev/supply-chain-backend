@@ -20,7 +20,48 @@ class LazarusNotificationSettingsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These tests cover the per-event switches, which only apply once the
+        // hard mute is lifted.
+        config(['scm.lazarus_emails_muted' => false]);
         LazarusNotificationSettings::flush();
+    }
+
+    public function test_hard_mute_blocks_lazarus_mail_even_when_a_switch_is_on(): void
+    {
+        config(['scm.lazarus_emails_muted' => true]);
+        LazarusNotificationSettings::save(['mrf_submitted' => true, 'po_signed' => true]);
+
+        $listener = new SuppressLazarusMailUnlessEnabled;
+
+        $this->assertFalse($listener->handle(new MessageSending($this->message(MRFSubmittedNotification::class), [
+            '__laravel_notification' => MRFSubmittedNotification::class,
+        ])));
+        $this->assertFalse($listener->handle(new MessageSending($this->message(POSignedMail::class), [
+            '__laravel_mailable' => POSignedMail::class,
+        ])));
+
+        // Other recipients on the same message still get it.
+        $shared = (new Email)
+            ->from('scm@example.com')
+            ->to('finance@example.com')
+            ->cc(LazarusNotificationSettings::EMAIL)
+            ->subject('PO signed')
+            ->text('Hello');
+        $this->assertNull($listener->handle(new MessageSending($shared, [
+            '__laravel_mailable' => POSignedMail::class,
+        ])));
+        $this->assertSame('finance@example.com', $shared->getTo()[0]->getAddress());
+        $this->assertSame([], $shared->getCc());
+    }
+
+    public function test_settings_api_reports_the_hard_mute(): void
+    {
+        config(['scm.lazarus_emails_muted' => true]);
+        Sanctum::actingAs(User::factory()->create(['supply_chain_role' => 'supply_chain_director']));
+
+        $this->getJson('/api/settings/lazarus-notifications')
+            ->assertOk()
+            ->assertJsonPath('data.muted', true);
     }
 
     public function test_lazarus_mail_is_blocked_until_a_setting_is_turned_on(): void
