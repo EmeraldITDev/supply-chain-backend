@@ -106,11 +106,11 @@ class ResendSrfApprovedEmailTest extends TestCase
         );
     }
 
-    public function test_admin_can_resend_but_other_roles_cannot(): void
+    public function test_admin_and_procurement_manager_can_resend_but_other_roles_cannot(): void
     {
         $srf = $this->srf('procurement');
 
-        foreach (['employee', 'procurement_manager', 'executive'] as $role) {
+        foreach (['employee', 'procurement', 'executive', 'logistics_manager'] as $role) {
             Sanctum::actingAs(User::factory()->create(['supply_chain_role' => $role]));
             $this->postJson("/api/srfs/{$srf->srf_id}/resend-approval-email")->assertForbidden();
         }
@@ -119,6 +119,12 @@ class ResendSrfApprovedEmailTest extends TestCase
         Sanctum::actingAs(User::factory()->create(['supply_chain_role' => 'admin']));
         $this->postJson("/api/srfs/{$srf->srf_id}/resend-approval-email")->assertOk();
         $this->assertCount(1, $this->messagesTo('requester@example.com'));
+
+        Sanctum::actingAs(User::factory()->create(['supply_chain_role' => 'procurement_manager']));
+        $this->postJson("/api/srfs/{$srf->srf_id}/resend-approval-email")
+            ->assertOk()
+            ->assertJsonPath('data.recipient', 'requester@example.com');
+        $this->assertCount(2, $this->messagesTo('requester@example.com'));
     }
 
     public function test_endpoint_refuses_srfs_that_are_not_approved(): void

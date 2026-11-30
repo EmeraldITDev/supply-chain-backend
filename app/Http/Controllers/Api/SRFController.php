@@ -1132,17 +1132,17 @@ class SRFController extends Controller
     }
 
     /**
-     * Manually resend the requester "SRF Approved" email (Supply Chain Director or
-     * admin), for SRFs approved before that email existed. Removable together with
+     * Manually resend the requester "SRF Approved" email (Supply Chain Director,
+     * Procurement Manager or admin), for SRFs approved before that email existed. Removable together with
      * SrfApprovalEmailResendService and its route.
      */
     public function resendApprovalEmail(Request $request, $id)
     {
         $user = $request->user();
-        if (! $user || ! in_array($user->scmRole(), ['supply_chain_director', 'supply_chain', 'admin'], true)) {
+        if (! $user || ! in_array($user->scmRole(), ['supply_chain_director', 'supply_chain', 'procurement_manager', 'admin'], true)) {
             return response()->json([
                 'success' => false,
-                'error' => 'Only the Supply Chain Director or an admin can resend this email.',
+                'error' => 'Only the Supply Chain Director, a Procurement Manager or an admin can resend this email.',
                 'code' => 'FORBIDDEN',
             ], 403);
         }
