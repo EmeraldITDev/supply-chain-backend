@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\SRF;
+use App\Support\SrfLinks;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -38,7 +39,7 @@ class SRFSubmittedNotification extends Notification
             'srf_number' => $this->srf->formatted_id ?: $this->srf->srf_id,
             'requester' => $this->srf->requester?->name,
             'current_stage' => $this->srf->current_stage,
-            'action_url' => '/srfs/' . ($this->srf->formatted_id ?: $this->srf->srf_id),
+            'action_url' => SrfLinks::path($this->srf),
             'icon' => 'document',
             'color' => 'blue',
             'priority' => 'normal',

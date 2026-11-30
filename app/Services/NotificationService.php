@@ -15,6 +15,9 @@ use App\Services\WorkflowStateService;
 use App\Notifications\MRFSubmittedNotification;
 use App\Notifications\MRFApprovedNotification;
 use App\Notifications\MRFRejectedNotification;
+use App\Notifications\SRFApprovedNotification;
+use App\Notifications\SRFPendingProcurementNotification;
+use App\Notifications\SRFRejectedNotification;
 use App\Notifications\RFQAssignedNotification;
 use App\Notifications\QuotationSubmittedNotification;
 use App\Notifications\QuotationStatusUpdatedNotification;
@@ -24,6 +27,7 @@ use App\Notifications\DocumentExpiryNotification;
 use App\Notifications\SystemAnnouncementNotification;
 use App\Support\DatabaseNotifications;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 
 class NotificationService
 {
@@ -154,6 +158,108 @@ class NotificationService
             'srf_id' => $srf->srf_id,
             'editor_id' => $editor->id,
         ]);
+    }
+
+    /**
+     * Email + in-app notice to the SRF requester that it was approved.
+     */
+    public function notifySRFApproved(SRF $srf, User $approver, ?string $remarks = null): void
+    {
+        try {
+            $srf->loadMissing('requester');
+            $requester = $srf->requester;
+            if ($requester) {
+                DatabaseNotifications::send($requester, new SRFApprovedNotification($srf, $approver->name, $remarks));
+            }
+
+            Log::info('SRF approved notification sent', [
+                'srf_id' => $srf->srf_id,
+                'requester_id' => $requester?->id,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Failed to send SRF approved notification', [
+                'srf_id' => $srf->srf_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Email + in-app notice to the SRF requester that it was rejected, with the reason.
+     */
+    public function notifySRFRejected(SRF $srf, User $rejector, ?string $reason = null): void
+    {
+        try {
+            $srf->loadMissing('requester');
+            $requester = $srf->requester;
+            if ($requester) {
+                DatabaseNotifications::send($requester, new SRFRejectedNotification($srf, $rejector->name, $reason));
+            }
+
+            Log::info('SRF rejected notification sent', [
+                'srf_id' => $srf->srf_id,
+                'requester_id' => $requester?->id,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Failed to send SRF rejected notification', [
+                'srf_id' => $srf->srf_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Hand an approved SRF to Procurement. The logistics copy list keeps getting
+     * SRF emails, as it does at submission.
+     */
+    public function notifySRFPendingProcurement(SRF $srf, User $approver): void
+    {
+        try {
+            $notification = new SRFPendingProcurementNotification($srf, $approver->name);
+
+            $recipients = User::query()
+                ->whereIn('supply_chain_role', ['procurement_manager', 'procurement'])
+                ->whereNotNull('email')
+                ->where('email', '!=', '')
+                ->get()
+                ->unique(fn (User $user) => strtolower(trim((string) $user->email)))
+                ->values();
+
+            foreach ($recipients as $user) {
+                DatabaseNotifications::send($user, $notification);
+            }
+
+            $alreadySent = $recipients->map(fn (User $user) => strtolower(trim((string) $user->email)));
+            $copyList = collect(config('scm.logistics_notification_cc_emails', []))
+                ->map(fn ($email) => trim((string) $email))
+                ->filter(fn (string $email) => filter_var($email, FILTER_VALIDATE_EMAIL))
+                ->unique(fn (string $email) => strtolower($email))
+                ->reject(fn (string $email) => $alreadySent->contains(strtolower($email)))
+                ->values();
+
+            foreach ($copyList as $email) {
+                try {
+                    Notification::route('mail', $email)->notifyNow($notification);
+                } catch (\Throwable $e) {
+                    Log::error('Failed to email SRF procurement hand-off to copy list', [
+                        'srf_id' => $srf->srf_id,
+                        'recipient' => $email,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            Log::info('SRF pending procurement notification sent', [
+                'srf_id' => $srf->srf_id,
+                'recipient_count' => $recipients->count(),
+                'copy_count' => $copyList->count(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Failed to send SRF pending procurement notification', [
+                'srf_id' => $srf->srf_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

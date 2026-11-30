@@ -1052,14 +1052,11 @@ class SRFController extends Controller
             'approval_history' => $history,
         ]);
 
-        try {
-            $this->workflowNotificationService->notifySRFSubmitted($srf->fresh('requester'));
-        } catch (\Throwable $e) {
-            \Log::warning('Failed to notify procurement of SRF approval', [
-                'srf_id' => $srf->srf_id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        // Each call logs and swallows its own failures, so a mail problem never
+        // undoes an approval that is already saved.
+        $approvedSrf = $srf->fresh('requester');
+        $this->notificationService->notifySRFApproved($approvedSrf, $user, $remarks !== '' ? $remarks : null);
+        $this->notificationService->notifySRFPendingProcurement($approvedSrf, $user);
 
         return response()->json($this->presentSrf($srf->fresh()));
     }
@@ -1100,6 +1097,18 @@ class SRFController extends Controller
             ], 404);
         }
 
+        // Same gate as approval: once an SRF has left Supply Chain Director review
+        // (approved to Procurement, or already rejected) it cannot be rejected here.
+        // This also stops a double-click from emailing the requester twice.
+        if ($srf->current_stage !== 'supply_chain_director_review') {
+            return response()->json([
+                'success' => false,
+                'error' => 'SRF is not currently awaiting Supply Chain Director approval.',
+                'code' => 'INVALID_STAGE',
+                'currentStage' => $srf->current_stage,
+            ], 422);
+        }
+
         $history = $srf->approval_history ?? [];
         $history[] = [
             'stage' => 'supply_chain_director_rejected',
@@ -1116,6 +1125,8 @@ class SRFController extends Controller
             'remarks' => 'rejected_by_supply_chain_director',
             'approval_history' => $history,
         ]);
+
+        $this->notificationService->notifySRFRejected($srf->fresh('requester'), $user, $request->input('reason'));
 
         return response()->json($this->presentSrf($srf->fresh()));
     }

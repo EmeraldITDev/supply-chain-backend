@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\SRF;
+use App\Support\SrfLinks;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,7 +36,7 @@ class SRFRequesterUpdatedNotification extends Notification implements ShouldQueu
             ->greeting("Hello {$notifiable->name},")
             ->line("Service Request Form {$srfNumber} was updated by {$this->editor->name}.")
             ->line("**Changes:** {$summary}")
-            ->action('Review SRF', url('/srfs/' . rawurlencode((string) $srfNumber)))
+            ->action('Review SRF', SrfLinks::url($this->srf))
             ->line('Please review the updated request in the supply chain portal.');
     }
 
@@ -53,7 +54,7 @@ class SRFRequesterUpdatedNotification extends Notification implements ShouldQueu
             'editor_id' => $this->editor->id,
             'editor_name' => $this->editor->name,
             'change_summary' => $summary,
-            'action_url' => '/srfs/' . $srfNumber,
+            'action_url' => SrfLinks::path($this->srf),
             'icon' => 'pencil',
             'color' => 'amber',
             'priority' => 'normal',
