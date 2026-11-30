@@ -489,6 +489,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/srfs/{id}', [SRFController::class, 'destroy']);
     Route::post('/srfs/{id}/supply-chain-director-approve', [SRFController::class, 'supplyChainDirectorApprove']);
     Route::post('/srfs/{id}/supply-chain-director-reject', [SRFController::class, 'supplyChainDirectorReject']);
+    // Manual resend of the requester "SRF Approved" email (removable).
+    Route::post('/srfs/{id}/resend-approval-email', [SRFController::class, 'resendApprovalEmail']);
 
     // RFQ routes
     Route::get('/rfqs', [RFQController::class, 'index']);

@@ -1130,4 +1130,68 @@ class SRFController extends Controller
 
         return response()->json($this->presentSrf($srf->fresh()));
     }
+
+    /**
+     * Manually resend the requester "SRF Approved" email (Supply Chain Director or
+     * admin), for SRFs approved before that email existed. Removable together with
+     * SrfApprovalEmailResendService and its route.
+     */
+    public function resendApprovalEmail(Request $request, $id)
+    {
+        $user = $request->user();
+        if (! $user || ! in_array($user->scmRole(), ['supply_chain_director', 'supply_chain', 'admin'], true)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Only the Supply Chain Director or an admin can resend this email.',
+                'code' => 'FORBIDDEN',
+            ], 403);
+        }
+
+        $srf = $this->findSrfByAnyId((string) $id);
+        if (! $srf) {
+            return response()->json([
+                'success' => false,
+                'error' => 'SRF not found',
+                'code' => 'NOT_FOUND',
+            ], 404);
+        }
+
+        $resend = app(\App\Services\SrfApprovalEmailResendService::class);
+        $refusal = $resend->refusalReason($srf);
+        if ($refusal !== null) {
+            return response()->json([
+                'success' => false,
+                'error' => $refusal,
+                'code' => 'CANNOT_RESEND',
+            ], 422);
+        }
+
+        try {
+            $requester = $resend->send($srf);
+        } catch (\Throwable $e) {
+            \Log::error('Manual SRF approval email resend failed', [
+                'srf_id' => $srf->srf_id,
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'error' => 'The email could not be sent. Please try again later.',
+                'code' => 'MAIL_FAILED',
+            ], 502);
+        }
+
+        \Log::info('Manual SRF approval email resent', [
+            'srf_id' => $srf->srf_id,
+            'user_id' => $user->id,
+            'recipient' => $requester->email,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Approval email sent to {$requester->email}.",
+            'data' => ['recipient' => $requester->email],
+        ]);
+    }
 }
