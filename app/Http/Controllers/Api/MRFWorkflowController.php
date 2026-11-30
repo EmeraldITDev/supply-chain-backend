@@ -273,10 +273,14 @@ class MRFWorkflowController extends Controller
             $mrfModel = $approvalData['locked'];
             $mrfModel->load('requester');
 
+            if ($approvalData['isApproved']) {
+                // The requester hears about every approval, including the high-value
+                // custom-contract case that still waits on the Director.
+                $this->notificationService->notifyMRFApproved($mrfModel, $user, $request->remarks);
+            }
+
             if ($approvalData['isApproved'] && $approvalData['isHighValueCustomType']) {
                 $this->notificationService->notifyLazarusDirectorApprovalPending($mrfModel, $user, $request->remarks);
-            } elseif ($approvalData['isApproved']) {
-                $this->notificationService->notifyMRFApproved($mrfModel, $user, $request->remarks);
             }
         } catch (\Throwable $e) {
             \Log::error('Failed to send MRF approved notification', [
@@ -550,15 +554,6 @@ class MRFWorkflowController extends Controller
             ]);
         } catch (\Exception $e) {
             Log::warning('Failed to log activity', ['error' => $e->getMessage()]);
-        }
-
-        // Send notification to procurement team if approved
-        if ($isApproved) {
-            try {
-                $this->notificationService->notifyMRFApprovedForRFQ($mrf, $user);
-            } catch (\Exception $e) {
-                Log::warning('Failed to send approval notification', ['error' => $e->getMessage()]);
-            }
         }
 
         return response()->json([
@@ -1377,8 +1372,13 @@ class MRFWorkflowController extends Controller
             ], 404);
         }
 
-        // Check if MRF is in chairman_review status
-        if ($mrf->status !== 'chairman_review') {
+        // Executive-raised MRFs are created with status "pending" and workflow_state
+        // "chairman_review", so the workflow state is what marks them as waiting here.
+        // Older records may only carry the legacy status.
+        $awaitingChairman = $mrf->workflow_state === WorkflowStateService::STATE_CHAIRMAN_REVIEW
+            || $mrf->status === 'chairman_review';
+
+        if (! $awaitingChairman) {
             return response()->json([
                 'success' => false,
                 'error' => 'MRF is not pending chairman approval',
@@ -1405,8 +1405,11 @@ class MRFWorkflowController extends Controller
             'chairman_approved_by' => $user->id,
             'chairman_approved_at' => now(),
             'chairman_remarks' => $request->remarks,
-            'status' => 'procurement',
-            'current_stage' => 'procurement',
+            'status' => 'procurement_review',
+            'current_stage' => 'procurement_review',
+            'workflow_state' => WorkflowStateService::STATE_PROCUREMENT_REVIEW,
+            'procurement_review_started_at' => now(),
+            'last_action_by_role' => $user->scmRole() === 'admin' ? 'admin' : 'chairman',
         ]);
 
         // Record in approval history
@@ -1428,6 +1431,16 @@ class MRFWorkflowController extends Controller
             Log::warning('Failed to log MRF chairman approval activity', ['error' => $e->getMessage()]);
         }
 
+        try {
+            $mrf->load('requester');
+            $this->notificationService->notifyMRFApproved($mrf, $user, $request->remarks);
+        } catch (\Throwable $e) {
+            Log::error('Failed to send MRF approved notification after chairman approval', [
+                'mrf_id' => $mrf->mrf_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         // Notify procurement
         $this->notificationService->notifyMRFPendingProcurement($mrf);
 
@@ -1438,6 +1451,7 @@ class MRFWorkflowController extends Controller
                 'mrf_id' => $mrf->mrf_id,
                 'status' => $mrf->status,
                 'current_stage' => $mrf->current_stage,
+                'workflow_state' => $mrf->workflow_state,
             ]
         ]);
     }

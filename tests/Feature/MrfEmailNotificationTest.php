@@ -42,8 +42,8 @@ class MrfEmailNotificationTest extends TestCase
             'workflow_state' => 'parallel_first_approval',
         ]));
 
-        Notification::assertSentToTimes($executive, MRFSubmittedNotification::class, 1);
-        Notification::assertSentToTimes($director, MRFSubmittedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($executive, MRFSubmittedNotification::class));
+        $this->assertSame(1, $this->mailDeliveries($director, MRFSubmittedNotification::class));
         Notification::assertNotSentTo($procurement, MRFSubmittedNotification::class);
         Notification::assertNotSentTo($admin, MRFSubmittedNotification::class);
     }
@@ -65,7 +65,7 @@ class MrfEmailNotificationTest extends TestCase
             'workflow_state' => 'parallel_first_approval',
         ]));
 
-        Notification::assertSentToTimes($firstRole, MRFSubmittedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($firstRole, MRFSubmittedNotification::class));
         Notification::assertNotSentTo($secondRole, MRFSubmittedNotification::class);
     }
 
@@ -98,10 +98,9 @@ class MrfEmailNotificationTest extends TestCase
             'Approved for procurement',
         );
 
-        Notification::assertSentToTimes($requester, MRFApprovedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($requester, MRFApprovedNotification::class));
         Notification::assertSentTo($requester, MRFApprovedNotification::class, function ($notification, $channels) use ($requester) {
-            return in_array('mail', $channels, true)
-                && in_array('database', $channels, true)
+            return in_array('database', $channels, true)
                 && str_contains($notification->toArray($requester)['remarks'], 'Approved for procurement');
         });
     }
@@ -119,10 +118,9 @@ class MrfEmailNotificationTest extends TestCase
             'Budget justification is incomplete',
         );
 
-        Notification::assertSentToTimes($requester, MRFRejectedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($requester, MRFRejectedNotification::class));
         Notification::assertSentTo($requester, MRFRejectedNotification::class, function ($notification, $channels) use ($requester) {
-            return in_array('mail', $channels, true)
-                && in_array('database', $channels, true)
+            return in_array('database', $channels, true)
                 && $notification->toArray($requester)['reason'] === 'Budget justification is incomplete';
         });
     }
@@ -148,7 +146,7 @@ class MrfEmailNotificationTest extends TestCase
             'workflow_state' => 'procurement_review',
         ]));
 
-        Notification::assertSentToTimes($procurement, MRFSubmittedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($procurement, MRFSubmittedNotification::class));
         Notification::assertNotSentTo($executive, MRFSubmittedNotification::class);
         Notification::assertNotSentTo($director, MRFSubmittedNotification::class);
     }
@@ -188,8 +186,22 @@ class MrfEmailNotificationTest extends TestCase
             'title' => 'Corrected resubmission',
         ])->assertOk();
 
-        Notification::assertSentToTimes($executive, MRFSubmittedNotification::class, 1);
-        Notification::assertSentToTimes($director, MRFSubmittedNotification::class, 1);
+        $this->assertSame(1, $this->mailDeliveries($executive, MRFSubmittedNotification::class));
+        $this->assertSame(1, $this->mailDeliveries($director, MRFSubmittedNotification::class));
+    }
+
+    /**
+     * DatabaseNotifications::send() delivers the database and mail channels in two
+     * separate notifyNow() calls, so the fake records two sends per recipient.
+     * Count only the mail deliveries — that is the number of emails sent.
+     */
+    private function mailDeliveries(User $notifiable, string $notification): int
+    {
+        return Notification::sent(
+            $notifiable,
+            $notification,
+            fn ($sent, array $channels) => in_array('mail', $channels, true),
+        )->count();
     }
 
     private function mrf(array $attributes = []): MRF
