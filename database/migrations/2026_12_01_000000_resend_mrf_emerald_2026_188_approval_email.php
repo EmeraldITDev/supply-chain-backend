@@ -5,7 +5,6 @@ use App\Notifications\MRFApprovedNotification;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
-use Throwable;
 
 return new class extends Migration
 {
