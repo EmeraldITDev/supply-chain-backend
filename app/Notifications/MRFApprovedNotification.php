@@ -54,13 +54,13 @@ class MRFApprovedNotification extends Notification implements ShouldQueue
 
         return (new MailMessage)
             ->subject("MRF Approved - {$this->mrf->mrf_id}")
-            ->greeting("Hello {$notifiable->name},")
-            ->line("Your Material Requisition Form has been approved.")
-            ->line("**MRF Number:** {$this->mrf->mrf_id}")
-            ->line("**Approved By:** {$this->approverName}")
-            ->when($this->remarks, fn($mail) => $mail->line("**Remarks:** {$this->remarks}"))
-            ->action('View MRF Details', $mrfUrl)
-            ->line('The MRF is now moving to the next approval stage.');
+            ->view('emails.mrf-approved', [
+                'mrf' => $this->mrf,
+                'approverName' => $this->approverName,
+                'remarks' => $this->remarks,
+                'mrfUrl' => $mrfUrl,
+                'recipientName' => $notifiable->name,
+            ]);
     }
 
     /**

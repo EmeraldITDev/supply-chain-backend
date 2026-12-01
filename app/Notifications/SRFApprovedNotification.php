@@ -33,14 +33,13 @@ class SRFApprovedNotification extends Notification
 
         return (new MailMessage)
             ->subject("SRF Approved - {$number}")
-            ->greeting("Hello {$notifiable->name},")
-            ->line('Your Service Requisition Form has been approved.')
-            ->line("**SRF Number:** {$number}")
-            ->line("**Title:** {$this->srf->title}")
-            ->line("**Approved By:** {$this->approverName}")
-            ->when($this->remarks, fn (MailMessage $mail) => $mail->line("**Remarks:** {$this->remarks}"))
-            ->action('View SRF', SrfLinks::url($this->srf))
-            ->line('The SRF has been passed to Procurement for the next step.');
+            ->view('emails.srf-approved', [
+                'srf' => $this->srf,
+                'approverName' => $this->approverName,
+                'remarks' => $this->remarks,
+                'srfUrl' => SrfLinks::url($this->srf),
+                'recipientName' => $notifiable->name,
+            ]);
     }
 
     /**

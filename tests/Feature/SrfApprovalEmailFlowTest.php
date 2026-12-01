@@ -68,6 +68,10 @@ class SrfApprovalEmailFlowTest extends TestCase
         $this->assertSame(["SRF Ready for Procurement - {$number}"], $this->subjectsTo('pm@example.com'));
         $this->assertSame(["SRF Ready for Procurement - {$number}"], $this->subjectsTo('buyer@example.com'));
         $this->assertContains("SRF Ready for Procurement - {$number}", $this->subjectsTo('logistics-cc@example.com'));
+        $approvalBody = $this->bodyTo('requester@example.com');
+        $this->assertStringContainsString('Emerald Industrial CFZE', $approvalBody);
+        $this->assertStringContainsString('View SRF Details', $approvalBody);
+        $this->assertStringContainsString('Approved By:', $approvalBody);
 
         // Approval no longer re-sends "New SRF Submitted" to logistics or the director.
         $this->assertSame([], $this->subjectsTo('logistics@example.com'));
