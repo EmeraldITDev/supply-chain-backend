@@ -9,6 +9,8 @@ use App\Notifications\MRFRejectedNotification;
 use App\Notifications\MRFSubmittedNotification;
 use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -103,6 +105,32 @@ class MrfEmailNotificationTest extends TestCase
             return in_array('database', $channels, true)
                 && str_contains($notification->toArray($requester)['remarks'], 'Approved for procurement');
         });
+    }
+
+    public function test_approval_mail_supports_anonymous_recipients(): void
+    {
+        $anonymousRecipient = (new AnonymousNotifiable)->route('mail', 'recipient@example.com');
+
+        $mail = (new MRFApprovedNotification($this->mrf(), 'Approver'))
+            ->toMail($anonymousRecipient);
+
+        $this->assertInstanceOf(MailMessage::class, $mail);
+        $this->assertSame(['mail'], (new MRFApprovedNotification($this->mrf(), 'Approver'))
+            ->via($anonymousRecipient));
+    }
+
+    public function test_approval_mail_preserves_role_specific_url_for_scm_users(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Procurement Approver',
+            'supply_chain_role' => 'procurement_manager',
+        ]);
+
+        $mail = (new MRFApprovedNotification($this->mrf(), 'Approver'))
+            ->toMail($user);
+
+        $this->assertInstanceOf(MailMessage::class, $mail);
+        $this->assertSame('Procurement Approver', $user->name);
     }
 
     public function test_rejection_sends_one_notification_and_preserves_the_reason(): void

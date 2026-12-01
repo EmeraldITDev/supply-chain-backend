@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\MRF;
 use Illuminate\Bus\Queueable;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -28,7 +29,9 @@ class MRFApprovedNotification extends Notification implements ShouldQueue
      */
     public function via($notifiable): array
     {
-        return ['mail', 'database'];
+        return $notifiable instanceof AnonymousNotifiable
+            ? ['mail']
+            : ['mail', 'database'];
     }
 
     /**
@@ -36,14 +39,14 @@ class MRFApprovedNotification extends Notification implements ShouldQueue
      */
     public function toMail($notifiable): MailMessage
     {
-        // Check if recipient has procurement module access
-        $hasProcurementAccess = in_array($notifiable->scmRole(), [
+        $hasProcurementAccess = method_exists($notifiable, 'scmRole')
+            && in_array($notifiable->scmRole(), [
             'procurement',
             'procurement_manager',
             'supply_chain_director',
             'supply_chain',
             'admin'
-        ]);
+        ], true);
 
         // Build URL based on procurement access
         if ($hasProcurementAccess) {
@@ -59,7 +62,7 @@ class MRFApprovedNotification extends Notification implements ShouldQueue
                 'approverName' => $this->approverName,
                 'remarks' => $this->remarks,
                 'mrfUrl' => $mrfUrl,
-                'recipientName' => $notifiable->name,
+                'recipientName' => isset($notifiable->name) ? $notifiable->name : 'there',
             ]);
     }
 
