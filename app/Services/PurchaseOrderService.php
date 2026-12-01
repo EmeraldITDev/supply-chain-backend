@@ -180,7 +180,7 @@ class PurchaseOrderService
                 }
             })
             ->with([
-                'items:id,mrf_id,item_name,description,quantity,unit,unit_price,total_price,budget_amount,quoted_amount,tax_rate',
+                'items:id,mrf_id,item_name,description,specifications,quantity,unit,unit_price,total_price,budget_amount,quoted_amount,tax_rate',
                 'priceComparisons:id,purchase_order_id,vendor_id,item_description,unit_price,quantity,total_price,is_selected,selection_reason,tax_rate',
                 'priceComparisons.vendor:id,vendor_id,name,email,phone,address,contact_person',
                 'selectedVendor:id,vendor_id,name,email,phone,address,contact_person,contact_person_email',
@@ -243,6 +243,7 @@ class PurchaseOrderService
                 'id' => $item->id,
                 'itemName' => $item->item_name,
                 'description' => $item->description,
+                'specifications' => $item->specifications,
                 'quantity' => (float) $item->quantity,
                 'unit' => $item->unit,
                 'unitPrice' => $item->unit_price !== null ? (float) $item->unit_price : null,
@@ -351,115 +352,151 @@ class PurchaseOrderService
      */
     public function updateDraft(MRF $mrf, array $validated): MRF
     {
-        $update = [];
+        return DB::transaction(function () use ($mrf, $validated): MRF {
+            $update = [];
 
-        foreach ([
-            'title' => 'title',
-            'category' => 'category',
-            'description' => 'description',
-            'quantity' => 'quantity',
-            'department' => 'department',
-            'shipToAddress' => 'ship_to_address',
-            'customTerms' => 'custom_terms',
-            'poTermsMode' => 'po_terms_mode',
-            'poSpecialTerms' => 'po_special_terms',
-            'invoiceSubmissionEmail' => 'invoice_submission_email',
-            'invoiceSubmissionCc' => 'invoice_submission_cc',
-            'poNumber' => 'po_number',
-            'remarks' => 'remarks',
-            'notes' => 'remarks',
-            'paymentTerms' => 'po_payment_terms',
-            'poPaymentTerms' => 'po_payment_terms',
-        ] as $input => $column) {
-            if (array_key_exists($input, $validated)) {
-                $update[$column] = $validated[$input];
-            }
-        }
-
-        if (array_key_exists('estimatedCost', $validated)) {
-            $update['estimated_cost'] = $validated['estimatedCost'];
-        }
-
-        if (array_key_exists('currency', $validated)) {
-            $update['currency'] = PurchaseOrderCurrency::normalize($validated['currency']);
-        }
-
-        if (array_key_exists('taxRate', $validated)) {
-            $update['tax_rate'] = $validated['taxRate'];
-        }
-
-        if (array_key_exists('taxAmount', $validated)) {
-            $update['tax_amount'] = $validated['taxAmount'];
-        }
-
-        if (array_key_exists('taxMode', $validated)) {
-            $update['tax_mode'] = PoTaxCalculator::normaliseMode($validated['taxMode']);
-        }
-
-        // PO discount (before VAT). An empty discountType clears it.
-        if (array_key_exists('discountType', $validated)) {
-            $discount = PoTaxCalculator::discount($validated['discountType'], $validated['discountValue'] ?? null);
-            $update['discount_type'] = $discount['type'] ?? null;
-            $update['discount_value'] = $discount['value'] ?? null;
-            if ($discount === null) {
-                $update['discount_amount'] = null;
-            }
-        }
-
-        if (array_key_exists('selectedVendorId', $validated) && filled($validated['selectedVendorId'])) {
-            $vendorId = $validated['selectedVendorId'];
-            $vendor = Vendor::query()
-                ->where('vendor_id', $vendorId)
-                ->when(is_numeric($vendorId), fn ($q) => $q->orWhere('id', (int) $vendorId))
-                ->first();
-            if ($vendor) {
-                $update['selected_vendor_id'] = $vendor->id;
-            }
-        }
-
-        if (array_key_exists('expectedDeliveryDate', $validated)) {
-            $update['expected_delivery_date'] = $validated['expectedDeliveryDate'] ?: null;
-        }
-
-        $isRevision = strtolower((string) ($mrf->status ?? '')) === WorkflowStateService::STATE_PENDING_REVISION
-            || ($mrf->workflow_state ?? null) === WorkflowStateService::STATE_PENDING_REVISION;
-
-        if ($update !== []) {
-            if (! $isRevision) {
-                $update['po_draft_saved_at'] = now();
-            }
-            $mrf->update($update);
-        }
-
-        if (! empty($validated['items'])) {
-            $this->lineItemBudgetService->syncMrfItems($mrf, $validated['items']);
-            $mrf->load('items');
-            $itemTotal = (float) $mrf->items->sum(function ($item) {
-                if ($item->total_price !== null) {
-                    return (float) $item->total_price;
+            foreach ([
+                'title' => 'title',
+                'category' => 'category',
+                'description' => 'description',
+                'quantity' => 'quantity',
+                'department' => 'department',
+                'shipToAddress' => 'ship_to_address',
+                'customTerms' => 'custom_terms',
+                'poTermsMode' => 'po_terms_mode',
+                'poSpecialTerms' => 'po_special_terms',
+                'invoiceSubmissionEmail' => 'invoice_submission_email',
+                'invoiceSubmissionCc' => 'invoice_submission_cc',
+                'poNumber' => 'po_number',
+                'remarks' => 'remarks',
+                'notes' => 'remarks',
+                'paymentTerms' => 'po_payment_terms',
+                'poPaymentTerms' => 'po_payment_terms',
+            ] as $input => $column) {
+                if (array_key_exists($input, $validated)) {
+                    $update[$column] = $validated[$input];
                 }
-
-                return (float) ($item->unit_price ?? 0) * (float) ($item->quantity ?? 0);
-            });
-            $tax = (float) ($mrf->tax_amount ?? 0);
-            $discount = PoTaxCalculator::discountFromModel($mrf);
-            $discountAmount = PoTaxCalculator::discountAmount($itemTotal, $discount);
-            $total = $itemTotal - $discountAmount + $tax;
-            $taxUpdate = ['discount_amount' => $discount ? $discountAmount : null];
-            if (PoTaxCalculator::isPerLine($mrf->tax_mode)) {
-                $calc = PoTaxCalculator::forLines($mrf->items->toArray(), PoTaxCalculator::MODE_PER_LINE, discount: $discount);
-                $total = $calc['total'];
-                $taxUpdate['tax_amount'] = $calc['tax'];
-                $taxUpdate['discount_amount'] = $discount ? $calc['discount'] : null;
             }
-            if ($total > 0) {
-                $mrf->update(array_merge($taxUpdate, [
-                    'estimated_cost' => $total,
-                    'po_value' => $total,
-                ]));
-            }
-        }
 
-        return $mrf->fresh();
+            if (array_key_exists('estimatedCost', $validated)) {
+                $update['estimated_cost'] = $validated['estimatedCost'];
+            }
+
+            if (array_key_exists('currency', $validated)) {
+                $update['currency'] = PurchaseOrderCurrency::normalize($validated['currency']);
+            }
+
+            if (array_key_exists('taxRate', $validated)) {
+                $update['tax_rate'] = $validated['taxRate'];
+            }
+
+            if (array_key_exists('taxAmount', $validated)) {
+                $update['tax_amount'] = $validated['taxAmount'];
+            }
+
+            if (array_key_exists('taxMode', $validated)) {
+                $update['tax_mode'] = PoTaxCalculator::normaliseMode($validated['taxMode']);
+            }
+
+            // PO discount (before VAT). An empty discountType clears it.
+            if (array_key_exists('discountType', $validated)) {
+                $discount = PoTaxCalculator::discount($validated['discountType'], $validated['discountValue'] ?? null);
+                $update['discount_type'] = $discount['type'] ?? null;
+                $update['discount_value'] = $discount['value'] ?? null;
+                if ($discount === null) {
+                    $update['discount_amount'] = null;
+                }
+            }
+
+            if (array_key_exists('selectedVendorId', $validated) && filled($validated['selectedVendorId'])) {
+                $vendorId = $validated['selectedVendorId'];
+                $vendor = Vendor::query()
+                    ->where('vendor_id', $vendorId)
+                    ->when(is_numeric($vendorId), fn ($q) => $q->orWhere('id', (int) $vendorId))
+                    ->first();
+                if ($vendor) {
+                    $update['selected_vendor_id'] = $vendor->id;
+                }
+            }
+
+            if (array_key_exists('expectedDeliveryDate', $validated)) {
+                $update['expected_delivery_date'] = $validated['expectedDeliveryDate'] ?: null;
+            }
+
+            $isRevision = strtolower((string) ($mrf->status ?? '')) === WorkflowStateService::STATE_PENDING_REVISION
+                || ($mrf->workflow_state ?? null) === WorkflowStateService::STATE_PENDING_REVISION;
+
+            if ($update !== []) {
+                if (! $isRevision) {
+                    $update['po_draft_saved_at'] = now();
+                }
+                $mrf->update($update);
+            }
+
+            if (! empty($validated['items'])) {
+                $validated['items'] = $this->preserveExistingLineItemDetails($mrf, $validated['items']);
+                $this->lineItemBudgetService->syncMrfItems($mrf, $validated['items']);
+                $mrf->load('items');
+                $itemTotal = (float) $mrf->items->sum(function ($item) {
+                    if ($item->total_price !== null) {
+                        return (float) $item->total_price;
+                    }
+
+                    return (float) ($item->unit_price ?? 0) * (float) ($item->quantity ?? 0);
+                });
+                $tax = (float) ($mrf->tax_amount ?? 0);
+                $discount = PoTaxCalculator::discountFromModel($mrf);
+                $discountAmount = PoTaxCalculator::discountAmount($itemTotal, $discount);
+                $total = $itemTotal - $discountAmount + $tax;
+                $taxUpdate = ['discount_amount' => $discount ? $discountAmount : null];
+                if (PoTaxCalculator::isPerLine($mrf->tax_mode)) {
+                    $calc = PoTaxCalculator::forLines($mrf->items->toArray(), PoTaxCalculator::MODE_PER_LINE, discount: $discount);
+                    $total = $calc['total'];
+                    $taxUpdate['tax_amount'] = $calc['tax'];
+                    $taxUpdate['discount_amount'] = $discount ? $calc['discount'] : null;
+                }
+                if ($total > 0) {
+                    $mrf->update(array_merge($taxUpdate, [
+                        'estimated_cost' => $total,
+                        'po_value' => $total,
+                    ]));
+                }
+            }
+
+            return $mrf->fresh();
+        });
+    }
+
+    /**
+     * Price-comparison rows historically carry a combined description. Keep the
+     * authoritative concise name and existing technical details for an MRF update.
+     *
+     * @param  array<int, array<string, mixed>>  $lineItems
+     * @return array<int, array<string, mixed>>
+     */
+    private function preserveExistingLineItemDetails(MRF $mrf, array $lineItems): array
+    {
+        $existingItems = $mrf->items()->orderBy('id')->get();
+
+        return array_values(array_map(function (array $lineItem, int $index) use ($existingItems): array {
+            $existing = $existingItems->get($index);
+            if (! $existing) {
+                return $lineItem;
+            }
+
+            $incomingName = trim((string) ($lineItem['item_name'] ?? $lineItem['itemName'] ?? ''));
+            $lineItem['item_name'] = (string) $existing->item_name;
+            $lineItem['itemName'] = (string) $existing->item_name;
+
+            if (trim((string) ($lineItem['description'] ?? '')) === ''
+                || trim((string) ($lineItem['description'] ?? '')) === $incomingName) {
+                $lineItem['description'] = $existing->description;
+            }
+            if (trim((string) ($lineItem['specifications'] ?? '')) === '') {
+                $lineItem['specifications'] = $existing->specifications;
+            }
+
+            return $lineItem;
+        }, $lineItems, array_keys($lineItems)));
     }
 }

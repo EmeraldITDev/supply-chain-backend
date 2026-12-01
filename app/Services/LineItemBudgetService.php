@@ -8,6 +8,7 @@ use App\Models\Quotation;
 use App\Models\SRF;
 use App\Models\SRFItem;
 use App\Support\RequestLineItemParser;
+use Illuminate\Validation\ValidationException;
 
 class LineItemBudgetService
 {
@@ -132,6 +133,7 @@ class LineItemBudgetService
         $mrf->items()->delete();
         foreach ($lineItems as $row) {
             $normalized = RequestLineItemParser::normalizeRow(is_array($row) ? $row : []);
+            $normalized = $this->normalizeMrfItemName($normalized);
             $qty = (int) ($normalized['quantity'] ?? 1);
             $unitPrice = $normalized['unit_price'] ?? null;
 
@@ -148,6 +150,40 @@ class LineItemBudgetService
                 'tax_rate' => $normalized['tax_rate'] ?? null,
             ]);
         }
+    }
+
+    /**
+     * Keep the database name concise while retaining combined legacy text.
+     *
+     * @param  array<string, mixed>  $normalized
+     * @return array<string, mixed>
+     */
+    private function normalizeMrfItemName(array $normalized): array
+    {
+        $name = trim((string) ($normalized['item_name'] ?? 'Item'));
+        if (mb_strlen($name) <= 255) {
+            return $normalized;
+        }
+
+        $parts = preg_split('/\s*(?:\|\||\R)\s*/u', $name, 2);
+        $conciseName = trim((string) ($parts[0] ?? ''));
+        if ($conciseName === '' || mb_strlen($conciseName) > 255) {
+            throw ValidationException::withMessages([
+                'items' => 'Each line item must have a concise name of 255 characters or fewer; keep technical details in the description or specifications fields.',
+            ]);
+        }
+
+        $description = trim((string) ($normalized['description'] ?? ''));
+        if ($description === '') {
+            $normalized['description'] = $name;
+        } elseif (! str_contains($description, $name)) {
+            $normalized['description'] = $description."\n".$name;
+        }
+
+        $normalized['item_name'] = $conciseName;
+        $normalized['itemName'] = $conciseName;
+
+        return $normalized;
     }
 
     /**

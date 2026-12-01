@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\MRF;
+use App\Models\MRFItem;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Services\PurchaseOrderService;
@@ -87,6 +88,58 @@ class PerLinePoTaxTest extends TestCase
         $this->assertNull($mrf->tax_mode);
         $this->assertEquals(100.0, (float) $mrf->tax_amount);
         $this->assertEquals(2100.0, (float) $mrf->po_value);
+    }
+
+    public function test_po_update_keeps_concise_name_and_preserves_long_line_details(): void
+    {
+        $mrf = $this->mrf();
+        $conciseName = 'Bearing,Ball,Deep groove 6305 ZZ';
+        $longDetails = str_repeat('Inside Diameter: 25mm; Outside Diameter: 52mm; ', 8);
+        $specifications = str_repeat('Chrome steel, double shielded, industrial bearing specification. ', 8);
+
+        MRFItem::create([
+            'mrf_id' => $mrf->id,
+            'item_name' => $conciseName,
+            'description' => $longDetails,
+            'specifications' => $specifications,
+            'quantity' => 10,
+            'unit' => 'unit',
+            'unit_price' => 163000,
+            'total_price' => 1630000,
+        ]);
+
+        app(PurchaseOrderService::class)->updateDraft($mrf, [
+            'items' => [[
+                'itemName' => $conciseName.' '.$longDetails.' '.$specifications,
+                'description' => $longDetails,
+                'quantity' => 10,
+                'unitPrice' => 163000,
+            ]],
+        ]);
+
+        $item = $mrf->items()->first();
+        $this->assertSame($conciseName, $item->item_name);
+        $this->assertSame($longDetails, $item->description);
+        $this->assertSame($specifications, $item->specifications);
+    }
+
+    public function test_new_long_combined_line_text_is_split_without_discarding_details(): void
+    {
+        $mrf = $this->mrf();
+        $conciseName = 'Bearing,Ball,Deep groove 6305 ZZ';
+        $combined = $conciseName.'||'.str_repeat('Inside Diameter: 25mm; ', 20);
+
+        app(PurchaseOrderService::class)->updateDraft($mrf, [
+            'items' => [[
+                'itemName' => $combined,
+                'quantity' => 1,
+                'unitPrice' => 100,
+            ]],
+        ]);
+
+        $item = $mrf->items()->first();
+        $this->assertSame($conciseName, $item->item_name);
+        $this->assertStringContainsString($combined, $item->description);
     }
 
     public function test_po_update_applies_and_clears_discount_before_vat(): void
