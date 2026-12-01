@@ -82,8 +82,8 @@ class RequestLineItemParser
             // with a wildcard parameter (e.g. `required_without:items.*.itemName`) is NOT
             // reliable in Laravel because the `*` in the parameter is never expanded — use
             // plain `nullable` instead and rely on normalizeRow() to supply a fallback value.
-            'items.*.item_name' => 'nullable|string|max:255',
-            'items.*.itemName' => 'nullable|string|max:255',
+            'items.*.item_name' => 'nullable|string|max:1000',
+            'items.*.itemName' => 'nullable|string|max:1000',
             // Accept numeric quantities (not integer-only) so fractional amounts such as
             // "2.5 months" or "0.5 units" are valid.  normalizeRow() casts to int when
             // persisting to the DB, so nothing downstream breaks.
