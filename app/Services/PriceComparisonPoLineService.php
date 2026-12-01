@@ -73,7 +73,13 @@ class PriceComparisonPoLineService
      */
     public function rowsToPoLineObjects(Collection $rows): Collection
     {
-        return $rows->map(function (PriceComparison $row) {
+        $firstRow = $rows->first();
+        if ($firstRow) {
+            $firstRow->loadMissing('purchaseOrder.items');
+        }
+        $mrfItems = $firstRow?->purchaseOrder?->items?->sortBy('id')->values() ?? collect();
+
+        return $rows->values()->map(function (PriceComparison $row, int $index) use ($mrfItems) {
             $qty = max(0.0, (float) ($row->quantity ?? 0));
             if ($qty <= 0) {
                 $qty = 1.0;
@@ -84,16 +90,16 @@ class PriceComparisonPoLineService
                 $total = round($unit * $qty, 2);
             }
 
-            $description = trim((string) ($row->item_description ?? ''));
+            $mrfItem = $mrfItems->get($index);
 
             return (object) [
-                'item_name' => $description !== '' ? $description : 'Item',
-                'description' => '',
+                'item_name' => $mrfItem?->item_name ?: 'Item',
+                'description' => $mrfItem?->description ?: trim((string) ($row->item_description ?? '')),
                 'quantity' => $qty,
-                'unit' => 'unit',
+                'unit' => $mrfItem?->unit ?: 'unit',
                 'unit_price' => $unit,
                 'total_price' => $total,
-                'specifications' => '',
+                'specifications' => $mrfItem?->specifications ?: '',
                 'tax_rate' => PoTaxCalculator::parseRate($row->tax_rate ?? null),
             ];
         });

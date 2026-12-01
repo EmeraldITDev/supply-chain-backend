@@ -660,7 +660,11 @@ class MRFController extends Controller
         $forPo = $request->boolean('for_po') || $request->boolean('forPo');
 
         $with = $forPo
-            ? ['priceComparisons.vendor:id,vendor_id,name', 'selectedVendor:id,vendor_id,name,email,phone,address,contact_person']
+            ? [
+                'items:id,mrf_id,item_name,description,specifications,quantity,unit,unit_price,total_price,budget_amount,quoted_amount,tax_rate',
+                'priceComparisons.vendor:id,vendor_id,name',
+                'selectedVendor:id,vendor_id,name,email,phone,address,contact_person',
+            ]
             : ['requester', 'directorApprover', 'executiveApprover', 'selectedVendor:id,vendor_id,name,email', 'priceComparisons.vendor:id,vendor_id,name', 'items', 'attachments.uploader:id,name,email'];
 
         $mrf = MRF::where(function ($query) use ($id) {
@@ -723,6 +727,20 @@ class MRFController extends Controller
                     'currentStage' => $mrf->current_stage,
                     'workflowState' => $mrf->workflow_state,
                     'workflow_state' => $mrf->workflow_state,
+                    'items' => $mrf->items->map(fn ($item) => [
+                        'id' => $item->id,
+                        'itemName' => $item->item_name,
+                        'item_name' => $item->item_name,
+                        'description' => $item->description,
+                        'specifications' => $item->specifications,
+                        'quantity' => (float) $item->quantity,
+                        'unit' => $item->unit,
+                        'unitPrice' => $item->unit_price !== null ? (float) $item->unit_price : null,
+                        'totalPrice' => $item->total_price !== null ? (float) $item->total_price : null,
+                        'budgetAmount' => $item->budget_amount !== null ? (float) $item->budget_amount : null,
+                        'quotedAmount' => $item->quoted_amount !== null ? (float) $item->quoted_amount : null,
+                        'taxRate' => $item->tax_rate !== null ? (float) $item->tax_rate : null,
+                    ])->values(),
                     'priceComparisons' => $priceComparisons,
                     'payment_milestones' => $paymentMilestones,
                     'paymentMilestones' => $paymentMilestones,

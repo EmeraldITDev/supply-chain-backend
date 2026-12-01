@@ -153,7 +153,7 @@ class LineItemBudgetService
     }
 
     /**
-     * Keep the database name concise while retaining combined legacy text.
+     * Require callers to provide the concise name separately from details.
      *
      * @param  array<string, mixed>  $normalized
      * @return array<string, mixed>
@@ -165,25 +165,9 @@ class LineItemBudgetService
             return $normalized;
         }
 
-        $parts = preg_split('/\s*(?:\|\||\R)\s*/u', $name, 2);
-        $conciseName = trim((string) ($parts[0] ?? ''));
-        if ($conciseName === '' || mb_strlen($conciseName) > 255) {
-            throw ValidationException::withMessages([
-                'items' => 'Each line item must have a concise name of 255 characters or fewer; keep technical details in the description or specifications fields.',
-            ]);
-        }
-
-        $description = trim((string) ($normalized['description'] ?? ''));
-        if ($description === '') {
-            $normalized['description'] = $name;
-        } elseif (! str_contains($description, $name)) {
-            $normalized['description'] = $description."\n".$name;
-        }
-
-        $normalized['item_name'] = $conciseName;
-        $normalized['itemName'] = $conciseName;
-
-        return $normalized;
+        throw ValidationException::withMessages([
+            'items' => 'Each line item must have a concise name of 255 characters or fewer; keep technical details in the description or specifications fields.',
+        ]);
     }
 
     /**
