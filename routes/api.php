@@ -614,6 +614,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/config/finance-routing', [AppConfigController::class, 'financeRouting']);
     Route::get('/settings/lazarus-notifications', [\App\Http\Controllers\Api\LazarusNotificationSettingsController::class, 'show']);
     Route::put('/settings/lazarus-notifications', [\App\Http\Controllers\Api\LazarusNotificationSettingsController::class, 'update']);
+    Route::get('/settings/po-workflow-notifications', [\App\Http\Controllers\Api\PoWorkflowNotificationSettingsController::class, 'show']);
+    Route::put('/settings/po-workflow-notifications', [\App\Http\Controllers\Api\PoWorkflowNotificationSettingsController::class, 'update']);
 
     // Global search (supports formatted_id + legacy ids)
     Route::get('/search', [SearchController::class, 'search']);

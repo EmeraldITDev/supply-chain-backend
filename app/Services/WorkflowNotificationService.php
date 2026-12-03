@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\POReadyForSignatureMail;
 use App\Mail\POForwardedToVendorMail;
 use App\Mail\POSignedMail;
+use App\Mail\PORejectedMail;
 use App\Mail\VendorSelectionApprovedMail;
 use App\Mail\QuotationSubmittedMail;
 use App\Mail\RFQSentMail;
@@ -28,6 +29,7 @@ use App\Notifications\SRFSubmittedNotification;
 use App\Support\DatabaseNotifications;
 use App\Support\LazarusNotificationSettings;
 use App\Support\PurchaseOrderInvoiceCc;
+use App\Support\PoWorkflowNotificationSettings;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -444,11 +446,13 @@ class WorkflowNotificationService
         ])
             ->merge($this->getEmailsByRoles(['finance', 'finance_officer', 'admin']))
             ->merge(config('scm.po_cc_recipients', []))
+            ->merge(PoWorkflowNotificationSettings::recipients())
             ->push(PurchaseOrderInvoiceCc::PROCUREMENT_EMAIL)
-            ->filter()
+            ->filter(fn ($email) => is_string($email) && trim($email) !== '')
+            ->map(fn ($email) => strtolower(trim($email)))
             ->reject(fn ($email) => $this->isLazarusEmail($email)
                 && ! LazarusNotificationSettings::enabled('po_signed'))
-            ->unique(fn ($email) => strtolower((string) $email))
+            ->unique()
             ->values()
             ->all();
 
@@ -458,6 +462,36 @@ class WorkflowNotificationService
                 recipient: (string) $email,
                 modelId: $mrf->formatted_id ?: $mrf->mrf_id,
                 mailableFactory: static fn () => new POSignedMail($mrf)
+            );
+        }
+    }
+
+    /**
+     * Email Procurement and configured copy recipients after a PO is returned for revision.
+     * Each address receives an individual message so recipient addresses stay private.
+     *
+     * @param  list<string>  $procurementEmails
+     */
+    public function notifyPORejected(MRF $mrf, string $reason, array $procurementEmails = []): void
+    {
+        $mrf->loadMissing(['requester', 'selectedVendor']);
+
+        $emails = collect([$mrf->requester?->email])
+            ->merge($procurementEmails)
+            ->merge(PoWorkflowNotificationSettings::recipients())
+            ->filter(fn ($email) => is_string($email) && trim($email) !== '')
+            ->map(fn ($email) => strtolower(trim((string) $email)))
+            ->reject(fn ($email) => LazarusNotificationSettings::isLazarusEmail($email)
+                && LazarusNotificationSettings::muted())
+            ->unique()
+            ->values();
+
+        foreach ($emails as $email) {
+            $this->deliverMailable(
+                event: 'po_rejected',
+                recipient: $email,
+                modelId: $mrf->formatted_id ?: $mrf->mrf_id,
+                mailableFactory: static fn () => new PORejectedMail($mrf, $reason)
             );
         }
     }

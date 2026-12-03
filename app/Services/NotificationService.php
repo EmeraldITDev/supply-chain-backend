@@ -745,6 +745,16 @@ class NotificationService
                 ));
             }
 
+            $emailRecipients = $procurementManagers->pluck('email')->filter()->all();
+            if ($mrf->procurement_manager_id) {
+                $assignedManager = User::find($mrf->procurement_manager_id);
+                if ($assignedManager?->email) {
+                    $emailRecipients[] = $assignedManager->email;
+                }
+            }
+
+            app(WorkflowNotificationService::class)->notifyPORejected($mrf, $reason, $emailRecipients);
+
             Log::info('PO rejected notification sent', ['mrf_id' => $mrf->mrf_id, 'po_number' => $mrf->po_number]);
         } catch (\Exception $e) {
             Log::error('Failed to send PO rejection notification', [
