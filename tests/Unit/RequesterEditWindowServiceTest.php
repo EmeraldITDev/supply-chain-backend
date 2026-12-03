@@ -25,8 +25,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 5, 'department' => 'Finance']);
-        $mrf = new MRF([
+        $user = $this->make(User::class, ['id' => 5, 'department' => 'Finance']);
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 5,
             'department' => 'Finance',
             'status' => 'Pending',
@@ -41,12 +41,12 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User([
+        $user = $this->make(User::class, [
             'id' => 9,
             'department' => 'Finance',
             'designated_requisition_creator' => true,
         ]);
-        $mrf = new MRF([
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 5,
             'department' => 'Finance',
             'status' => 'Pending',
@@ -61,8 +61,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-26T10:00:00Z');
 
-        $user = new User(['id' => 5, 'department' => 'Finance']);
-        $mrf = new MRF([
+        $user = $this->make(User::class, ['id' => 5, 'department' => 'Finance']);
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 5,
             'department' => 'Finance',
             'status' => 'Pending',
@@ -80,8 +80,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 5]);
-        $mrf = new MRF([
+        $user = $this->make(User::class, ['id' => 5]);
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 5,
             'status' => 'Rejected',
             'workflow_state' => WorkflowStateService::STATE_EXECUTIVE_REJECTED,
@@ -98,8 +98,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 5]);
-        $mrf = new MRF([
+        $user = $this->make(User::class, ['id' => 5]);
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 5,
             'status' => 'awaiting_scd_signature',
             'workflow_state' => WorkflowStateService::STATE_PO_GENERATED,
@@ -114,8 +114,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 3]);
-        $trip = new Trip([
+        $user = $this->make(User::class, ['id' => 3]);
+        $trip = $this->make(Trip::class, [
             'trip_code' => 'TRQ-20260623-ABC',
             'created_by' => 3,
             'status' => Trip::STATUS_SUBMITTED,
@@ -131,8 +131,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 3]);
-        $trip = new Trip([
+        $user = $this->make(User::class, ['id' => 3]);
+        $trip = $this->make(Trip::class, [
             'trip_code' => 'TRQ-20260623-ABC',
             'created_by' => 3,
             'status' => Trip::STATUS_SUBMITTED,
@@ -151,8 +151,8 @@ class RequesterEditWindowServiceTest extends TestCase
     {
         Carbon::setTestNow('2026-06-24T10:00:00Z');
 
-        $user = new User(['id' => 2]);
-        $srf = new SRF([
+        $user = $this->make(User::class, ['id' => 2]);
+        $srf = $this->make(SRF::class, [
             'requester_id' => 2,
             'status' => 'Rejected',
             'current_stage' => 'rejected',
@@ -164,10 +164,11 @@ class RequesterEditWindowServiceTest extends TestCase
 
     public function test_meta_includes_expiry_timestamp(): void
     {
-        $createdAt = Carbon::parse('2026-06-24T14:30:00Z');
-        $user = new User(['id' => 1]);
+        // App-timezone value: Eloquent stores datetimes without their offset.
+        $createdAt = Carbon::parse('2026-06-24 14:30:00', config('app.timezone'));
+        $user = $this->make(User::class, ['id' => 1]);
 
-        $mrf = new MRF([
+        $mrf = $this->make(MRF::class, [
             'requester_id' => 1,
             'status' => 'Pending',
             'workflow_state' => WorkflowStateService::STATE_EXECUTIVE_REVIEW,
@@ -178,7 +179,16 @@ class RequesterEditWindowServiceTest extends TestCase
 
         $this->assertArrayHasKey('can_requester_edit', $meta);
         $this->assertArrayHasKey('requester_edit_expires_at', $meta);
-        $this->assertSame('2026-06-26T14:30:00+00:00', $meta['requester_edit_expires_at']);
+        $this->assertSame($createdAt->copy()->addHours(48)->toIso8601String(), $meta['requester_edit_expires_at']);
+    }
+
+    /**
+     * Unsaved model with guarded attributes (id, created_at) applied as well —
+     * `new Model([...])` silently drops them.
+     */
+    private function make(string $class, array $attributes): \Illuminate\Database\Eloquent\Model
+    {
+        return (new $class())->forceFill($attributes);
     }
 
     protected function tearDown(): void

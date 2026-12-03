@@ -103,6 +103,12 @@ TEXT;
         $updateData = array_intersect_key($data, array_flip([
             'po_number', 'condition_on_arrival', 'certification_text',
         ]));
+        // condition_on_arrival and certification_text are NOT NULL columns.
+        foreach (['condition_on_arrival', 'certification_text'] as $required) {
+            if (array_key_exists($required, $updateData) && blank($updateData[$required])) {
+                unset($updateData[$required]);
+            }
+        }
 
         $jcc->update($updateData);
 
@@ -141,6 +147,13 @@ TEXT;
             'certification_text' => $jcc->certification_text,
             'condition_on_arrival' => $jcc->condition_on_arrival?->value,
             'status' => $jcc->status?->value,
+            // Portal-facing aliases.
+            'material_id' => $jcc->material_movement_id,
+            'certification_statement' => $jcc->certification_text,
+            'linked_po_number' => $jcc->po_number,
+            'date_issued' => $jcc->issued_at?->toDateString(),
+            'signatory_name' => $jcc->approvedBy?->name,
+            'signatory_title' => $jcc->approvedBy ? 'Supply Chain Director' : null,
             'issued_by' => [
                 'id' => $jcc->issuedBy?->id,
                 'name' => $jcc->issuedBy?->name,
@@ -157,6 +170,7 @@ TEXT;
                 return [
                     'id' => $item->id,
                     'serial_number' => $item->serial_number,
+                    'sn' => $item->serial_number,
                     'material_name' => $item->material_name,
                     'quantity' => $item->quantity,
                     'condition' => $item->condition,

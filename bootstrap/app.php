@@ -157,6 +157,21 @@ return Application::configure(basePath: dirname(__DIR__))
                 return $addCorsHeaders($response, $origin);
             }
 
+            // A non-numeric segment (e.g. /api/trips/abc) passed by the router to an
+            // `int $id` controller argument is a "not found", not a server error.
+            if ($e instanceof \TypeError
+                && str_contains($message, 'must be of type int, string given')
+                && str_contains($message, 'Illuminate' . DIRECTORY_SEPARATOR . 'Routing')) {
+                $response = response()->json([
+                    'success' => false,
+                    'error' => 'Resource not found',
+                    'code' => 'NOT_FOUND',
+                    'timestamp' => now()->toIso8601String(),
+                ], 404);
+
+                return $addCorsHeaders($response, $origin);
+            }
+
             // Handle validation errors
             if ($e instanceof \Illuminate\Validation\ValidationException) {
                 $response = response()->json([

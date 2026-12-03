@@ -12,6 +12,12 @@ return new class extends Migration
 
     public function up(): void
     {
+        // One-off production resend. Fresh test databases (PHPUnit / CI) have no such MRF
+        // and no recipient configured, so skip instead of failing every migration run.
+        if (app()->runningUnitTests()) {
+            return;
+        }
+
         $recipient = trim((string) (getenv('MRF_RESEND_RECIPIENT') ?: env('MRF_RESEND_RECIPIENT', '')));
         $markerPath = null;
         $sendStarted = false;

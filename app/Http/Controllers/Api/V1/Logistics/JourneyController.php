@@ -10,15 +10,21 @@ use App\Models\Logistics\Journey;
 use App\Models\Logistics\Trip;
 use App\Models\Logistics\Report;
 use App\Models\User;
-use App\Http\Requests\Logistics\StoreReportRequest;
+use App\Http\Requests\Logistics\StoreJourneyFeedbackRequest;
+use App\Http\Requests\Logistics\StoreJourneyIncidentRequest;
 use App\Notifications\JourneyStatusUpdatedNotification;
 use App\Services\Logistics\AuditLogger;
+use App\Services\Logistics\JourneyFeedbackService;
 use App\Services\Logistics\JourneyService;
 use Illuminate\Http\Request;
 
 class JourneyController extends ApiController
 {
-    public function __construct(private JourneyService $journeyService, private AuditLogger $auditLogger)
+    public function __construct(
+        private JourneyService $journeyService,
+        private AuditLogger $auditLogger,
+        private JourneyFeedbackService $feedbackService,
+    )
     {
     }
 
@@ -64,12 +70,20 @@ class JourneyController extends ApiController
         ], 201);
     }
 
-    public function show(int $id)
+    /**
+     * Single journey by journey id. Open to logistics/SCM staff and to the
+     * trip's own passengers (the feedback page loads it).
+     */
+    public function show(Request $request, int $id)
     {
         $journey = Journey::with(['trip' => fn ($q) => $q->with(['vehicle', 'driver', 'vendor'])])->find($id);
 
         if (! $journey) {
             return $this->error('Journey not found', 'NOT_FOUND', 404);
+        }
+
+        if (! $this->feedbackService->canView($request->user(), $journey)) {
+            return $this->error('You are not allowed to view this journey', 'FORBIDDEN', 403);
         }
 
         return $this->success([
@@ -153,13 +167,21 @@ class JourneyController extends ApiController
             }
         }
 
+        if ($this->feedbackService->isFinished($journey)) {
+            try {
+                $this->feedbackService->requestFeedback($journey);
+            } catch (\Throwable $e) {
+                \Log::warning('Failed to request journey feedback', ['journey_id' => $journey->id, 'error' => $e->getMessage()]);
+            }
+        }
+
         // Send notification for status change
         try {
             $trip = $journey->trip;
             if ($trip && $trip->vendor && $trip->vendor->email) {
                 $trip->vendor->notifyNow(new JourneyStatusUpdatedNotification($journey, $previousStatus, $status));
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // Log but don't fail the request if notification fails
             \Log::warning('Failed to send journey status notification', [
                 'journey_id' => $journey->id,
@@ -214,7 +236,54 @@ class JourneyController extends ApiController
         ]);
     }
 
-    public function feedback(StoreReportRequest $request, int $id)
+    /**
+     * Passenger (or logistics staff) feedback on a finished journey.
+     */
+    public function feedback(StoreJourneyFeedbackRequest $request, int $id)
+    {
+        $journey = Journey::with(['trip', 'tripRequest'])->find($id);
+        if (! $journey) {
+            return $this->error('Journey not found', 'NOT_FOUND', 404);
+        }
+
+        $user = $request->user();
+        if (! $this->feedbackService->canView($user, $journey)) {
+            return $this->error('Only passengers on this trip can leave feedback', 'FORBIDDEN', 403);
+        }
+
+        if (! $this->feedbackService->isFinished($journey)) {
+            return $this->error('Feedback opens once the journey has arrived', 'JOURNEY_NOT_FINISHED', 422);
+        }
+
+        $report = $this->feedbackService->record($journey, $user, $request->validated());
+
+        $this->auditLogger->log('journey_feedback_created', $user, 'journey', (string) $journey->id, $report->toArray(), $request);
+
+        return $this->success([
+            'feedback' => $this->feedbackService->present($report, $user),
+        ], 201);
+    }
+
+    public function listFeedback(Request $request, int $id)
+    {
+        $journey = Journey::with(['trip', 'tripRequest'])->find($id);
+        if (! $journey) {
+            return $this->error('Journey not found', 'NOT_FOUND', 404);
+        }
+
+        if (! $this->feedbackService->canView($request->user(), $journey)) {
+            return $this->error('You are not allowed to view this journey', 'FORBIDDEN', 403);
+        }
+
+        return $this->success([
+            'feedback' => $this->feedbackService->listFor($journey, $request->user())->values()->all(),
+        ]);
+    }
+
+    /**
+     * Log an incident against a journey (stored in the journey's metadata timeline).
+     */
+    public function storeIncident(StoreJourneyIncidentRequest $request, int $id)
     {
         $journey = Journey::find($id);
         if (! $journey) {
@@ -222,17 +291,50 @@ class JourneyController extends ApiController
         }
 
         $data = $request->validated();
-        $report = Report::create([
-            'trip_id' => $journey->trip_id,
-            'journey_id' => $journey->id,
-            'report_type' => $data['report_type'] ?? 'feedback',
-            'payload' => $data['payload'] ?? [],
-            'created_by' => $request->user()?->id,
-        ]);
+        $incident = [
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'type' => $data['type'],
+            'severity' => $data['severity'],
+            'description' => $data['description'],
+            'location' => $data['location'] ?? null,
+            'reported_by' => $request->user()?->id,
+            'reported_by_name' => $request->user()?->name,
+            'reported_at' => now()->toIso8601String(),
+        ];
 
-        $this->auditLogger->log('journey_feedback_created', $request->user(), 'journey', (string) $journey->id, $report->toArray(), $request);
+        $metadata = is_array($journey->metadata) ? $journey->metadata : [];
+        $metadata['incidents'] = array_values(array_merge($metadata['incidents'] ?? [], [$incident]));
+        $journey->metadata = $metadata;
+        $journey->updated_by = $request->user()?->id;
+        $journey->save();
 
-        return $this->success(['report' => $report], 201);
+        $this->auditLogger->log('journey_incident_reported', $request->user(), 'journey', (string) $journey->id, $incident, $request);
+
+        // In-app alert to the logistics team (no email).
+        $tripCode = $journey->trip?->trip_code ?? $journey->trip_code ?? ('Journey #' . $journey->id);
+        User::query()
+            ->whereIn('supply_chain_role', ['logistics_manager', 'logistics_officer'])
+            ->where('id', '!=', $request->user()?->id)
+            ->get()
+            ->each(function (User $user) use ($incident, $journey, $tripCode) {
+                try {
+                    \App\Support\DatabaseNotifications::send($user, new \App\Notifications\LogisticsEventNotification('journey_incident_reported', [
+                        'title' => 'Journey incident: ' . ucfirst($incident['type']),
+                        'message' => "{$tripCode}: {$incident['description']}",
+                        'action_url' => '/logistics?tab=journeys&journey=' . $journey->id,
+                        'journey_id' => $journey->id,
+                        'icon' => 'alert-triangle',
+                        'color' => in_array($incident['severity'], ['high', 'critical'], true) ? 'red' : 'amber',
+                        'priority' => in_array($incident['severity'], ['high', 'critical'], true) ? 'high' : 'normal',
+                    ]));
+                } catch (\Throwable $e) {
+                    \Log::warning('Journey incident notification failed', ['journey_id' => $journey->id, 'user_id' => $user->id, 'error' => $e->getMessage()]);
+                }
+            });
+
+        return $this->success([
+            'journey' => $this->presentJourney($journey->fresh()->load(['trip' => fn ($q) => $q->with(['vehicle', 'driver', 'vendor'])])),
+        ], 201);
     }
 
     /**

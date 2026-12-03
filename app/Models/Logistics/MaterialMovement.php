@@ -29,6 +29,7 @@ class MaterialMovement extends Model
         'vendor_id',
         'vendor_name',
         'vendor_phone',
+        'vendor_address',
         'vehicle_plate_number',
         'driver_name',
         'driver_phone',
@@ -50,6 +51,17 @@ class MaterialMovement extends Model
         'actual_delivery_datetime' => 'datetime',
         'condition_of_goods' => MaterialCondition::class,
         'status' => MaterialStatus::class,
+    ];
+
+    /**
+     * Portal-facing aliases (the SCM portal reads these names).
+     */
+    protected $appends = [
+        'vehicle_plate',
+        'expected_pickup_at',
+        'expected_delivery_at',
+        'jcc_id',
+        'jcc_status',
     ];
 
     /**
@@ -158,5 +170,30 @@ class MaterialMovement extends Model
     public function cancel(): void
     {
         $this->update(['status' => MaterialStatus::CANCELLED]);
+    }
+
+    public function getVehiclePlateAttribute(): ?string
+    {
+        return $this->vehicle_plate_number;
+    }
+
+    public function getExpectedPickupAtAttribute(): ?string
+    {
+        return $this->expected_pickup_datetime?->toIso8601String();
+    }
+
+    public function getExpectedDeliveryAtAttribute(): ?string
+    {
+        return $this->expected_delivery_datetime?->toIso8601String();
+    }
+
+    public function getJccIdAttribute(): ?string
+    {
+        return $this->jcc?->id;
+    }
+
+    public function getJccStatusAttribute(): ?string
+    {
+        return $this->jcc?->status?->value;
     }
 }

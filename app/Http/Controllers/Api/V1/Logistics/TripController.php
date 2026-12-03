@@ -21,6 +21,7 @@ use App\Services\Logistics\TripVendorSubmissionService;
 use App\Services\Logistics\FleetVehicleAssignmentGuard;
 use App\Services\Logistics\UploadService;
 use Illuminate\Http\JsonResponse;
+use App\Support\LogisticsListCache;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -43,8 +44,8 @@ class TripController extends ApiController
 
     public function store(StoreTripRequest $request)
     {
-        // Clear trip list caches for all users when a trip is created or updated
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         if ($cached = $this->idempotency->getCachedResponse($request)) {
             return response()->json($cached['response'], $cached['status']);
@@ -104,7 +105,7 @@ class TripController extends ApiController
         );
 
         $perPage = $this->resolvePerPage($request);
-        $cacheKey = 'trips_list_' . $user->id . '_' . md5(serialize($request->except(['_token'])));
+        $cacheKey = LogisticsListCache::key('trips_list', $user->id, $request->except(['_token']));
         $result = Cache::remember($cacheKey, 20, function () use ($query, $sortBy, $sortDirection, $perPage, $canManage, $user) {
             $paginator = $query->orderBy($sortBy, $sortDirection)->paginate($perPage);
             $items = collect($paginator->items())
@@ -152,8 +153,8 @@ class TripController extends ApiController
 
     public function update(UpdateTripRequest $request, int $id)
     {
-        // Clear trip list caches for all users when a trip is created or updated
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $trip = Trip::find($id);
 

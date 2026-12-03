@@ -9,12 +9,30 @@ use App\Http\Requests\Logistics\MarkMaterialInTransitRequest;
 use App\Http\Requests\Logistics\MarkMaterialDeliveredRequest;
 use App\Models\Logistics\MaterialMovement;
 use App\Services\Logistics\AuditLogger;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class MaterialMovementController extends ApiController
 {
+    /** Roles that may create, edit, advance or cancel movements (mirrors the portal). */
+    private const MANAGE_ROLES = ['logistics_manager', 'logistics_officer', 'admin'];
+
     public function __construct(private AuditLogger $auditLogger)
     {
+    }
+
+    private function forbidUnlessManager(Request $request)
+    {
+        if (! in_array($request->user()?->scmRole(), self::MANAGE_ROLES, true)) {
+            return $this->error('Only Logistics staff can manage material movements', 'FORBIDDEN', 403);
+        }
+
+        return null;
+    }
+
+    private function loadForResponse(MaterialMovement $material): MaterialMovement
+    {
+        return $material->fresh(['vendor', 'jcc']) ?? $material;
     }
 
     /**
@@ -22,6 +40,10 @@ class MaterialMovementController extends ApiController
      */
     public function store(StoreMaterialMovementRequest $request)
     {
+        if ($denied = $this->forbidUnlessManager($request)) {
+            return $denied;
+        }
+
         try {
             $data = $request->validated();
             $data['created_by'] = $request->user()->id;
@@ -39,7 +61,7 @@ class MaterialMovementController extends ApiController
 
             return $this->success([
                 'message' => 'Material movement created successfully',
-                'material' => $material,
+                'material' => $this->loadForResponse($material),
             ], 201);
         } catch (\Exception $e) {
             return $this->error('Failed to create material movement: ' . $e->getMessage(), 'CREATION_FAILED', 400);
@@ -68,13 +90,27 @@ class MaterialMovementController extends ApiController
             $query->where('destination', 'like', '%' . $request->destination . '%');
         }
 
-        // Filter by date range
-        if ($request->filled('start_date')) {
-            $query->whereDate('expected_pickup_datetime', '>=', $request->start_date);
+        if ($request->filled('search')) {
+            $term = '%' . trim((string) $request->input('search')) . '%';
+            $query->where(function ($q) use ($term) {
+                $q->where('material_name', 'like', $term)
+                    ->orWhere('category', 'like', $term)
+                    ->orWhere('destination', 'like', $term)
+                    ->orWhere('vehicle_plate_number', 'like', $term)
+                    ->orWhere('vendor_name', 'like', $term);
+            });
         }
 
-        if ($request->filled('end_date')) {
-            $query->whereDate('expected_delivery_datetime', '<=', $request->end_date);
+        // Filter by date range (portal sends dateFrom / dateTo)
+        $startDate = $request->input('start_date', $request->input('dateFrom'));
+        $endDate = $request->input('end_date', $request->input('dateTo'));
+
+        if (filled($startDate)) {
+            $query->whereDate('expected_pickup_datetime', '>=', $startDate);
+        }
+
+        if (filled($endDate)) {
+            $query->whereDate('expected_delivery_datetime', '<=', $endDate);
         }
 
         // Filter by vendor
@@ -88,6 +124,29 @@ class MaterialMovementController extends ApiController
 
         return $this->success([
             'materials' => $materials,
+        ]);
+    }
+
+    /**
+     * Status counts for the Movements tab header cards.
+     */
+    public function summary()
+    {
+        $counts = MaterialMovement::query()
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $count = fn (MaterialStatus $status) => (int) ($counts[$status->value] ?? 0);
+
+        return $this->success([
+            'summary' => [
+                'total' => (int) $counts->sum(),
+                'pending' => $count(MaterialStatus::PENDING),
+                'in_transit' => $count(MaterialStatus::IN_TRANSIT),
+                'delivered' => $count(MaterialStatus::DELIVERED),
+                'cancelled' => $count(MaterialStatus::CANCELLED),
+            ],
         ]);
     }
 
@@ -113,6 +172,10 @@ class MaterialMovementController extends ApiController
      */
     public function update(UpdateMaterialMovementRequest $request, string $id)
     {
+        if ($denied = $this->forbidUnlessManager($request)) {
+            return $denied;
+        }
+
         $material = MaterialMovement::find($id);
 
         if (!$material) {
@@ -145,7 +208,7 @@ class MaterialMovementController extends ApiController
 
             return $this->success([
                 'message' => 'Material movement updated successfully',
-                'material' => $material,
+                'material' => $this->loadForResponse($material),
             ]);
         } catch (\Exception $e) {
             return $this->error('Failed to update material movement: ' . $e->getMessage(), 'UPDATE_FAILED', 400);
@@ -157,10 +220,18 @@ class MaterialMovementController extends ApiController
      */
     public function destroy(string $id, Request $request)
     {
+        if ($denied = $this->forbidUnlessManager($request)) {
+            return $denied;
+        }
+
         $material = MaterialMovement::find($id);
 
         if (!$material) {
             return $this->error('Material movement not found', 'NOT_FOUND', 404);
+        }
+
+        if ($material->isDelivered()) {
+            return $this->error('Delivered material movements cannot be cancelled', 'STATUS_INVALID', 422);
         }
 
         try {
@@ -189,6 +260,10 @@ class MaterialMovementController extends ApiController
      */
     public function markInTransit(MarkMaterialInTransitRequest $request, string $id)
     {
+        if ($denied = $this->forbidUnlessManager($request)) {
+            return $denied;
+        }
+
         $material = MaterialMovement::find($id);
 
         if (!$material) {
@@ -204,8 +279,8 @@ class MaterialMovementController extends ApiController
         }
 
         try {
-            $data = $request->validated();
-            $material->markInTransit($data['actual_pickup_datetime']);
+            $pickupAt = $request->validated('actual_pickup_datetime');
+            $material->markInTransit($pickupAt ? Carbon::parse($pickupAt) : now());
 
             $this->auditLogger->log(
                 'material_movement_in_transit',
@@ -218,7 +293,7 @@ class MaterialMovementController extends ApiController
 
             return $this->success([
                 'message' => 'Material marked as in transit successfully',
-                'material' => $material,
+                'material' => $this->loadForResponse($material),
             ]);
         } catch (\Exception $e) {
             return $this->error('Failed to mark material as in transit: ' . $e->getMessage(), 'UPDATE_FAILED', 400);
@@ -227,10 +302,14 @@ class MaterialMovementController extends ApiController
 
     /**
      * Advance status to DELIVERED and record actual delivery datetime.
-     * Note: This should only be done after JCC is approved, but the endpoint allows direct marking.
+     * Requires an approved JCC before physical delivery can be recorded.
      */
     public function markDelivered(MarkMaterialDeliveredRequest $request, string $id)
     {
+        if ($denied = $this->forbidUnlessManager($request)) {
+            return $denied;
+        }
+
         $material = MaterialMovement::find($id);
 
         if (!$material) {
@@ -245,9 +324,17 @@ class MaterialMovementController extends ApiController
             );
         }
 
+        if ($material->jcc()->first()?->isApproved() !== true) {
+            return $this->error(
+                'Approve the Job Completion Certificate before marking this movement as delivered',
+                'JCC_NOT_APPROVED',
+                422
+            );
+        }
+
         try {
-            $data = $request->validated();
-            $material->markDelivered($data['actual_delivery_datetime']);
+            $deliveredAt = $request->validated('actual_delivery_datetime');
+            $material->markDelivered($deliveredAt ? Carbon::parse($deliveredAt) : now());
 
             $this->auditLogger->log(
                 'material_movement_delivered',
@@ -260,7 +347,7 @@ class MaterialMovementController extends ApiController
 
             return $this->success([
                 'message' => 'Material marked as delivered successfully',
-                'material' => $material,
+                'material' => $this->loadForResponse($material),
             ]);
         } catch (\Exception $e) {
             return $this->error('Failed to mark material as delivered: ' . $e->getMessage(), 'UPDATE_FAILED', 400);

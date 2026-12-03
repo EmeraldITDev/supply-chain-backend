@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Logistics;
 
+use App\Http\Requests\Logistics\Concerns\NormalizesMaterialJCCInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreMaterialJCCRequest extends FormRequest
 {
+    use NormalizesMaterialJCCInput;
+
     public function authorize(): bool
     {
         return true;

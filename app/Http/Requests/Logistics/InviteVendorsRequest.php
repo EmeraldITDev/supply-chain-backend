@@ -8,8 +8,16 @@ class InviteVendorsRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // Only approvers can invite vendors
-        return true; // TODO: Add role check
+        return in_array($this->user()?->scmRole(), ['logistics_manager', 'logistics_officer', 'admin'], true);
+    }
+
+    protected function failedAuthorization(): void
+    {
+        throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+            'success' => false,
+            'error' => 'Only Logistics staff can invite vendors to a trip',
+            'code' => 'FORBIDDEN',
+        ], 403));
     }
 
     public function rules(): array

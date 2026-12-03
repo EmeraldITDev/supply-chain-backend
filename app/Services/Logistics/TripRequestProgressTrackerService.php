@@ -15,6 +15,7 @@ class TripRequestProgressTrackerService
     {
         $steps = $this->staffSteps();
         $currentKey = $this->resolveCurrentStepKey($trip);
+        $finished = $this->isFinished($trip);
         $currentIndex = collect($steps)->search(fn (array $s) => $s['key'] === $currentKey);
         if ($currentIndex === false) {
             $currentIndex = 0;
@@ -22,7 +23,7 @@ class TripRequestProgressTrackerService
 
         $mapped = [];
         foreach ($steps as $index => $step) {
-            if ($index < $currentIndex) {
+            if ($index < $currentIndex || ($finished && $index === $currentIndex)) {
                 $status = 'completed';
             } elseif ($index === $currentIndex) {
                 $status = strtolower((string) $trip->status) === Trip::STATUS_CANCELLED ? 'cancelled' : 'in_progress';
@@ -92,15 +93,18 @@ class TripRequestProgressTrackerService
             return 'converted';
         }
 
-        if (in_array($workflow, [Trip::WORKFLOW_DIRECTOR_APPROVED], true)) {
+        // Approved and waiting for the logistics manager to convert it.
+        if (in_array($workflow, [Trip::WORKFLOW_DIRECTOR_APPROVED, Trip::WORKFLOW_SCD_APPROVED, Trip::WORKFLOW_CONVERTED], true)) {
             return 'converted';
         }
 
-        if (in_array($workflow, [Trip::WORKFLOW_DIRECTOR_REVIEW], true)) {
+        // POST /trip-requests/{id}/logistics-review (forward) moves the request to scd_review.
+        if (in_array($workflow, [Trip::WORKFLOW_DIRECTOR_REVIEW, Trip::WORKFLOW_SCD_REVIEW, Trip::WORKFLOW_SCD_REJECTED], true)) {
             return 'director_approval';
         }
 
-        if (in_array($workflow, [Trip::WORKFLOW_TRIP_REQUEST, Trip::WORKFLOW_CHANGES_REQUESTED], true)) {
+        // A submitted request (or one sent back with changes requested) waits on the logistics manager.
+        if (in_array($workflow, [Trip::WORKFLOW_TRIP_REQUEST, Trip::WORKFLOW_CHANGES_REQUESTED, Trip::WORKFLOW_SUBMITTED], true)) {
             return 'lm_review';
         }
 
@@ -115,5 +119,22 @@ class TripRequestProgressTrackerService
         }
 
         return 'submitted';
+    }
+
+    /**
+     * The request's journey through this tracker is over once it has become a
+     * logistics request (or the downstream trip has reached PO / completion).
+     */
+    private function isFinished(Trip $trip): bool
+    {
+        $metadata = is_array($trip->metadata) ? $trip->metadata : [];
+
+        return ! empty($metadata['logistics_trip_id'])
+            || in_array((string) $trip->workflow_stage, [
+                Trip::WORKFLOW_CONVERTED,
+                Trip::WORKFLOW_CONVERTED_TO_LOGISTICS_REQUEST,
+                Trip::WORKFLOW_PO_SIGNED,
+                Trip::WORKFLOW_COMPLETED,
+            ], true);
     }
 }

@@ -210,7 +210,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/journeys/{id}', [LogisticsJourneyController::class, 'update'])->middleware($logisticsInternalRoles);
     Route::post('/journeys/{id}/update-status', [LogisticsJourneyController::class, 'updateStatus'])->middleware('role:vendor,logistics_officer,logistics_manager,procurement_manager,supply_chain_director,admin');
     Route::post('/journeys/{id}/checkpoints', [LogisticsJourneyController::class, 'storeCheckpoint'])->middleware('role:vendor,logistics_officer,logistics_manager,procurement_manager,supply_chain_director,admin');
-    Route::post('/journeys/{id}/feedback', [LogisticsJourneyController::class, 'feedback'])->middleware('role:vendor,logistics_officer,logistics_manager,procurement_manager,supply_chain_director,admin');
+    // Passenger feedback: open to any signed-in user; the controller allows the trip's
+    // own passengers/requester plus logistics & SCM staff.
+    Route::post('/journeys/{id}/feedback', [LogisticsJourneyController::class, 'feedback'])->whereNumber('id');
+    Route::get('/journeys/{id}/feedback', [LogisticsJourneyController::class, 'listFeedback'])->whereNumber('id');
+    Route::get('/journeys/{id}/detail', [LogisticsJourneyController::class, 'show'])->whereNumber('id');
+    Route::post('/journeys/{id}/incidents', [LogisticsJourneyController::class, 'storeIncident'])->whereNumber('id')->middleware('role:logistics_officer,logistics_manager,procurement_manager,supply_chain_director,admin');
 
     // Fleet routes - forward to logistics controllers
     Route::post('/fleet/vehicles', [LogisticsFleetController::class, 'store'])->middleware($logisticsInternalRoles);
@@ -256,6 +261,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/trip-requests/{id}/comments', [TripRequestWorkflowController::class, 'addComment']);
     Route::get('/trip-requests/{id}', [TripRequestWorkflowController::class, 'show']);
     Route::get('/trip-requests/{id}/progress-tracker', [TripRequestWorkflowController::class, 'progressTracker']);
+    Route::get('/trip-requests/{id}/rfqs', [\App\Http\Controllers\Api\V1\Logistics\TripQuotationController::class, 'quotes']);
+    Route::get('/logistics-trips/{id}/po-payload', [\App\Http\Controllers\Api\V1\Logistics\TripQuotationController::class, 'poPayload']);
     Route::delete('/trip-requests/{id}', [TripRequestWorkflowController::class, 'destroy']);
     Route::post('/trips/{id}/convert-to-logistics-request', [TripRequestWorkflowController::class, 'convertToLogisticsRequest'])->middleware($logisticsInternalRoles);
     Route::post('/trips/{id}/procurement-approve-quote', [TripRequestWorkflowController::class, 'procurementApproveQuote'])->middleware($logisticsInternalRoles);
@@ -287,6 +294,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/materials/{id}', [LogisticsMaterialController::class, 'destroy'])->middleware($logisticsInternalRoles)->where('id', '[0-9]+');
 
     // Material Movements (Logistics Tracking) routes
+    Route::get('/material-movements/summary', [LogisticsMaterialMovementController::class, 'summary'])->middleware($logisticsInternalRoles);
     Route::post('/material-movements', [LogisticsMaterialMovementController::class, 'store'])->middleware($logisticsInternalRoles);
     Route::get('/material-movements', [LogisticsMaterialMovementController::class, 'index'])->middleware($logisticsInternalRoles);
     Route::get('/material-movements/{id}', [LogisticsMaterialMovementController::class, 'show'])->middleware($logisticsInternalRoles);
@@ -315,6 +323,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/reports', [LogisticsReportController::class, 'store'])->middleware($logisticsInternalRoles);
     Route::get('/reports', [LogisticsReportController::class, 'index'])->middleware($logisticsInternalRoles);
     Route::get('/reports/pending', [LogisticsReportController::class, 'pending'])->middleware($logisticsInternalRoles);
+    Route::post('/reports/{id}/submit', [LogisticsReportController::class, 'submit'])->whereNumber('id')->middleware($logisticsInternalRoles);
 });
 
 // Protected routes
@@ -657,9 +666,9 @@ Route::prefix('v1/logistics')->group(function () {
         Route::get('/trips', [LogisticsTripController::class, 'index']);
         Route::get('/trips/{id}', [LogisticsTripController::class, 'show']);
         Route::post('/trips/{id}/request-changes', [TripRequestWorkflowController::class, 'requestChanges'])->middleware($logisticsInternalRoles);
-    Route::post('/trips/{id}/director-approve', [TripRequestWorkflowController::class, 'directorApprove']);
-    Route::post('/trips/{id}/director-reject', [TripRequestWorkflowController::class, 'directorReject']);
-    Route::post('/trips/{id}/director-return', [TripRequestWorkflowController::class, 'directorReturn']);
+        Route::post('/trips/{id}/director-approve', [TripRequestWorkflowController::class, 'directorApprove']);
+        Route::post('/trips/{id}/director-reject', [TripRequestWorkflowController::class, 'directorReject']);
+        Route::post('/trips/{id}/director-return', [TripRequestWorkflowController::class, 'directorReturn']);
         Route::put('/trips/{id}', [LogisticsTripController::class, 'update'])->middleware($logisticsInternalRoles);
         Route::patch('/trips/{id}', [LogisticsTripController::class, 'update'])->middleware($logisticsInternalRoles);
         Route::post('/trips/{id}/assign-vendor', [LogisticsTripController::class, 'assignVendor'])->middleware($logisticsInternalRoles);

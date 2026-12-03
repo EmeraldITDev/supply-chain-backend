@@ -130,23 +130,13 @@ class MaterialJCC extends Model
         ]);
     }
 
-    /**
-     * Approve the JCC and close the material movement.
-     */
+    /** Approve the JCC; Logistics records physical delivery separately. */
     public function approve(User $approver): void
     {
-        \DB::transaction(function () use ($approver) {
-            // Update JCC status
-            $this->update([
-                'status' => MaterialJCCStatus::APPROVED,
-                'approved_by' => $approver->id,
-                'approved_at' => now(),
-            ]);
-
-            // Mark material movement as delivered
-            if ($this->materialMovement && !$this->materialMovement->isDelivered()) {
-                $this->materialMovement->markDelivered(now());
-            }
-        });
+        $this->update([
+            'status' => MaterialJCCStatus::APPROVED,
+            'approved_by' => $approver->id,
+            'approved_at' => now(),
+        ]);
     }
 }

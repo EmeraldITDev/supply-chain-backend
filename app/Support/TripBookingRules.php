@@ -104,7 +104,9 @@ final class TripBookingRules
             return null;
         }
 
-        $normalized = strtolower(trim(str_replace([' ', '-'], '_', (string) $value)));
+        // Accept display labels such as "Out of State (Local)" / "International (Out of Nigeria)".
+        $normalized = strtolower(trim(str_replace(['(', ')'], '', (string) $value)));
+        $normalized = trim((string) preg_replace('/[\s\-]+/', '_', $normalized), '_');
 
         return match ($normalized) {
             'within_state', 'withinstate', 'within' => self::SCOPE_WITHIN_STATE,

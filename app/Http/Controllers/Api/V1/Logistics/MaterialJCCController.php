@@ -22,6 +22,15 @@ class MaterialJCCController extends ApiController
     ) {
     }
 
+    private function forbidUnlessLogistics(Request $request)
+    {
+        if (! in_array($request->user()?->scmRole(), ['logistics_manager', 'logistics_officer', 'admin'], true)) {
+            return $this->error('Only Logistics staff can issue or edit a Job Completion Certificate', 'FORBIDDEN', 403);
+        }
+
+        return null;
+    }
+
     /**
      * Create a MaterialJCC for a material movement.
      * Auto-generates reference number and pulls vendor/movement details.
@@ -32,6 +41,23 @@ class MaterialJCCController extends ApiController
 
         if (!$material) {
             return $this->error('Material movement not found', 'NOT_FOUND', 404);
+        }
+
+        if ($denied = $this->forbidUnlessLogistics($request)) {
+            return $denied;
+        }
+
+        // A JCC certifies goods that have actually moved.
+        if (! $material->isInTransit() && ! $material->isDelivered()) {
+            return $this->error(
+                'Mark the movement as in transit before issuing a Job Completion Certificate',
+                'STATUS_INVALID',
+                422
+            );
+        }
+
+        if ($material->jcc()->exists()) {
+            return $this->error('A JCC already exists for this material movement', 'JCC_EXISTS', 422);
         }
 
         try {
@@ -89,6 +115,10 @@ class MaterialJCCController extends ApiController
             return $this->error('Material movement not found', 'NOT_FOUND', 404);
         }
 
+        if ($denied = $this->forbidUnlessLogistics($request)) {
+            return $denied;
+        }
+
         $jcc = $material->jcc()->first();
 
         if (!$jcc) {
@@ -136,6 +166,10 @@ class MaterialJCCController extends ApiController
             return $this->error('Material movement not found', 'NOT_FOUND', 404);
         }
 
+        if ($denied = $this->forbidUnlessLogistics($request)) {
+            return $denied;
+        }
+
         $jcc = $material->jcc()->first();
 
         if (!$jcc) {
@@ -148,6 +182,10 @@ class MaterialJCCController extends ApiController
                 'SUBMIT_NOT_ALLOWED',
                 422
             );
+        }
+
+        if (! $jcc->lineItems()->exists()) {
+            return $this->error('Add at least one line item before submitting the JCC', 'LINE_ITEMS_REQUIRED', 422);
         }
 
         try {
@@ -209,7 +247,7 @@ class MaterialJCCController extends ApiController
             );
 
             return $this->success([
-                'message' => 'JCC approved successfully and material movement closed',
+                'message' => 'JCC approved successfully',
                 'jcc' => $this->jccService->getJCCSummary($jcc),
             ]);
         } catch (\Exception $e) {
@@ -235,7 +273,7 @@ class MaterialJCCController extends ApiController
         }
 
         try {
-            return $this->pdfService->generatePdf($jcc);
+            return $this->pdfService->downloadPdf($jcc);
         } catch (\Exception $e) {
             return $this->error('Failed to generate PDF: ' . $e->getMessage(), 'PDF_GENERATION_FAILED', 400);
         }

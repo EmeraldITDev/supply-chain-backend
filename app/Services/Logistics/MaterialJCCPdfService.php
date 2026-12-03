@@ -3,11 +3,12 @@
 namespace App\Services\Logistics;
 
 use App\Models\Logistics\MaterialJCC;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
 
 class MaterialJCCPdfService
 {
+    use RendersBladePdf;
+
     /**
      * Generate PDF for Material Job Completion Certificate
      *
@@ -21,7 +22,7 @@ class MaterialJCCPdfService
      * - Signatory Block: Name, title, digital signature, date
      * - Footer: Reference number, generation date
      */
-    public function generatePdf(MaterialJCC $jcc)
+    public function generatePdf(MaterialJCC $jcc): string
     {
         $jcc->load(['materialMovement', 'vendor', 'issuedBy', 'approvedBy', 'lineItems']);
 
@@ -38,14 +39,7 @@ class MaterialJCCPdfService
             'companyEmail' => config('app.email', ''),
         ];
 
-        $pdf = Pdf::loadView('logistics.material-jcc-pdf', $data)
-            ->setPaper('a4')
-            ->setOption('margin-top', 15)
-            ->setOption('margin-bottom', 15)
-            ->setOption('margin-left', 15)
-            ->setOption('margin-right', 15);
-
-        return $pdf->output();
+        return $this->renderBladePdf('logistics.material-jcc-pdf', $data);
     }
 
     /**

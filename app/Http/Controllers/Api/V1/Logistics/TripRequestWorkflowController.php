@@ -11,6 +11,7 @@ use App\Services\Logistics\TripRequestNotificationService;
 use App\Services\Logistics\TripRequestProgressTrackerService;
 use App\Services\RequesterEditWindowService;
 use App\Services\TripRequestWorkflowService;
+use App\Support\LogisticsListCache;
 use App\Support\ExternalPassengerRequest;
 use App\Support\InternationalTransportModeRequest;
 use App\Support\PassengerEligibility;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -92,7 +94,7 @@ class TripRequestWorkflowController extends ApiController
             }
         }
 
-        $cacheKey = 'trip_requests_' . $user->id . '_' . md5(serialize($request->except(['_token'])));
+        $cacheKey = LogisticsListCache::key('trip_requests', $user->id, $request->except(['_token']));
         $result = Cache::remember($cacheKey, 20, function () use ($query, $perPage, $user, $request) {
             $paginator = $query->paginate($perPage);
             $includeProgress = $request->boolean('include_progress');
@@ -208,9 +210,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function destroy(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! PassengerEligibility::canCreateTripRequest($user)) {
@@ -260,9 +261,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function store(Request $request)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! PassengerEligibility::canCreateTripRequest($user)) {
@@ -402,9 +402,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function submit(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! PassengerEligibility::canCreateTripRequest($user)) {
@@ -479,9 +478,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function update(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! PassengerEligibility::canCreateTripRequest($user)) {
@@ -645,9 +643,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function logisticsReview(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
 
@@ -779,9 +776,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function forward(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isLogisticsInternal($user)) {
@@ -828,9 +824,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function requestChanges(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isLogisticsInternal($user)) {
@@ -876,9 +871,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function directorApprove(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isSupervisingDirector($user)) {
@@ -915,9 +909,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function directorReject(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isSupervisingDirector($user)) {
@@ -965,9 +958,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function directorReturn(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isSupervisingDirector($user)) {
@@ -1019,9 +1011,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function convert(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isLogisticsInternal($user)) {
@@ -1195,7 +1186,14 @@ class TripRequestWorkflowController extends ApiController
             $tripRequest->updated_by = $user->id;
             $tripRequest->save();
 
-            Journey::create([
+            // Re-use a journey created for the request by an older approval flow
+            // instead of leaving a duplicate behind.
+            $legacyJourney = Journey::query()
+                ->where('trip_id', $tripRequest->id)
+                ->where('status', Journey::STATUS_NOT_STARTED)
+                ->first();
+
+            $journeyAttributes = [
                 'trip_id' => $logisticsTrip->id,
                 'trip_request_id' => $tripRequest->id,
                 'trip_code' => $logisticsTrip->trip_code,
@@ -1222,7 +1220,13 @@ class TripRequestWorkflowController extends ApiController
                 'escort_description' => $tripRequest->escort_description,
                 'status' => Journey::STATUS_NOT_STARTED,
                 'created_by' => $user->id,
-            ]);
+            ];
+
+            if ($legacyJourney) {
+                $legacyJourney->fill(Arr::except($journeyAttributes, ['created_by']))->save();
+            } else {
+                Journey::create($journeyAttributes);
+            }
 
             return $logisticsTrip;
         });
@@ -1252,9 +1256,8 @@ class TripRequestWorkflowController extends ApiController
      */
     public function reject(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isLogisticsInternal($user)) {
@@ -1370,9 +1373,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function convertToLogisticsRequest(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
         if (! $user || ! $this->isLogisticsInternal($user)) {
@@ -1541,9 +1543,8 @@ class TripRequestWorkflowController extends ApiController
 
     public function scdApprove(Request $request, int $id)
     {
-        Cache::forget('trip_requests_' . $request->user()->id . '_' . md5(serialize([])));
-        // Broader flush for logistics inbox
-        Cache::flush();
+        // Invalidate the cached trip / trip-request lists for every user.
+        LogisticsListCache::bump();
 
         $user = $request->user();
 
@@ -1617,7 +1618,13 @@ class TripRequestWorkflowController extends ApiController
                 'updated_by' => $user->id,
             ]);
 
-            if ($isApproved) {
+            // One journey per logistics trip: a trip request gets its journey when it is
+            // converted, and a trip that already has one is not given another.
+            $needsJourney = $isApproved
+                && ! str_starts_with((string) $trip->trip_code, 'TRQ-')
+                && ! Journey::query()->where('trip_id', $trip->id)->exists();
+
+            if ($needsJourney) {
                 Journey::create([
                     'trip_id' => $trip->id,
                     'trip_request_id' => $trip->id,

@@ -3,11 +3,12 @@
 namespace App\Services\Logistics;
 
 use App\Models\Logistics\JobCompletionCertificate;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 
 class JCCPdfService
 {
+    use RendersBladePdf;
+
     /**
      * Generate PDF for Job Completion Certificate
      *
@@ -33,14 +34,7 @@ class JCCPdfService
             'currentYear' => now()->year,
         ];
 
-        $pdf = Pdf::loadView('logistics.jcc-pdf', $data)
-            ->setPaper('a4')
-            ->setOption('margin-top', 15)
-            ->setOption('margin-bottom', 15)
-            ->setOption('margin-left', 15)
-            ->setOption('margin-right', 15);
-
-        return $pdf->output();
+        return $this->renderBladePdf('logistics.jcc-pdf', $data);
     }
 
     /**

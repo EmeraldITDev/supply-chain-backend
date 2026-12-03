@@ -4,11 +4,14 @@ namespace App\Http\Requests\Logistics;
 
 use App\Enums\MaterialStatus;
 use App\Enums\MaterialCondition;
+use App\Http\Requests\Logistics\Concerns\NormalizesMaterialMovementInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreMaterialMovementRequest extends FormRequest
 {
+    use NormalizesMaterialMovementInput;
+
     public function authorize(): bool
     {
         return true;
@@ -25,6 +28,7 @@ class StoreMaterialMovementRequest extends FormRequest
             'vendor_id' => 'nullable|exists:vendors,id',
             'vendor_name' => 'nullable|string|max:255',
             'vendor_phone' => 'nullable|string|max:20',
+            'vendor_address' => 'nullable|string|max:500',
             'vehicle_plate_number' => 'required|string|max:20',
             'driver_name' => 'required|string|max:255',
             'driver_phone' => 'required|string|max:20',

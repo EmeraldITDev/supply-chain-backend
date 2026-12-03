@@ -10,14 +10,14 @@ use App\Models\Logistics\Trip;
 use App\Models\User;
 use App\Notifications\LogisticsEventNotification;
 use App\Services\Logistics\TripRequestNotificationService;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class Stage5TripNotificationTest extends TestCase
 {
-    use DatabaseTransactions;
+    use RefreshDatabase;
 
     public function test_submission_notifies_only_logistics_next_approvers_and_deduplicates_email(): void
     {
@@ -27,7 +27,8 @@ class Stage5TripNotificationTest extends TestCase
         $requester = User::factory()->create();
         $logistics = User::factory()->create(['supply_chain_role' => 'logistics_manager']);
         User::factory()->create(['supply_chain_role' => 'supply_chain_director']);
-        User::factory()->create(['supply_chain_role' => 'logistics_officer', 'email' => $logistics->email]);
+        // Same mailbox on a second role account (differs only by case; emails are unique).
+        User::factory()->create(['supply_chain_role' => 'logistics_officer', 'email' => strtoupper($logistics->email)]);
         $trip = $this->trip($requester);
 
         $this->service()->notifySubmitted($trip, $requester);

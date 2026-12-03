@@ -8,6 +8,7 @@ use App\Http\Requests\Logistics\StoreJCCLineItemRequest;
 use App\Http\Requests\Logistics\UpdateJobCompletionCertificateRequest;
 use App\Models\Logistics\JobCompletionCertificate;
 use App\Models\Logistics\JCCLineItem;
+use App\Models\Logistics\Journey;
 use App\Models\Logistics\Trip;
 use App\Services\Logistics\JobCompletionCertificateService;
 use App\Services\Logistics\JCCPdfService;
@@ -30,6 +31,14 @@ class JobCompletionCertificateController extends ApiController
 
         if (!$trip) {
             return $this->error('Trip not found', 'NOT_FOUND', 404);
+        }
+
+        if (! $this->tripHasFinished($trip)) {
+            return $this->error(
+                'A Job Completion Certificate can only be issued once the journey has arrived or the trip is completed',
+                'TRIP_NOT_COMPLETED',
+                422
+            );
         }
 
         try {
@@ -477,5 +486,21 @@ class JobCompletionCertificateController extends ApiController
         } catch (\Exception $e) {
             return $this->error('Failed to retrieve JCCs: ' . $e->getMessage(), 'FETCH_FAILED', 400);
         }
+    }
+
+    /**
+     * Mirrors the portal: "Generate JCC" is offered once a journey for the trip
+     * has arrived/closed/completed, or the trip itself is completed.
+     */
+    private function tripHasFinished(Trip $trip): bool
+    {
+        if ($trip->status === Trip::STATUS_COMPLETED) {
+            return true;
+        }
+
+        return Journey::query()
+            ->where('trip_id', $trip->id)
+            ->whereIn('status', [Journey::STATUS_ARRIVED, Journey::STATUS_CLOSED, Journey::STATUS_COMPLETED])
+            ->exists();
     }
 }
