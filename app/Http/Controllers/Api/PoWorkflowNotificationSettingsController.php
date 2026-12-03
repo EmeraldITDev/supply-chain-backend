@@ -71,7 +71,7 @@ class PoWorkflowNotificationSettingsController extends Controller
     {
         return response()->json([
             'success' => false,
-            'error' => 'Only Admins and Supply Chain Directors can manage PO notification recipients.',
+            'error' => 'Only Admins, Supply Chain Directors, and Procurement Managers can manage PO notification recipients.',
             'code' => 'FORBIDDEN',
         ], 403);
     }

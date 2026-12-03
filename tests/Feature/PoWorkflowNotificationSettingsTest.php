@@ -18,7 +18,7 @@ class PoWorkflowNotificationSettingsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_admin_and_supply_chain_director_can_manage_copy_recipients(): void
+    public function test_admin_supply_chain_director_and_procurement_manager_can_manage_copy_recipients(): void
     {
         $employee = User::factory()->create(['supply_chain_role' => 'employee']);
         Sanctum::actingAs($employee);
@@ -40,8 +40,18 @@ class PoWorkflowNotificationSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.emails', ['copy@example.com', 'second@example.com']);
 
+        $procurementManager = User::factory()->create(['supply_chain_role' => 'procurement_manager']);
+        Sanctum::actingAs($procurementManager);
+        $this->getJson('/api/settings/po-workflow-notifications')
+            ->assertOk()
+            ->assertJsonPath('data.emails', ['copy@example.com', 'second@example.com']);
+        $this->putJson('/api/settings/po-workflow-notifications', [
+            'emails' => ['copy@example.com', 'procurement-copy@example.com'],
+        ])->assertOk()
+            ->assertJsonPath('data.emails', ['copy@example.com', 'procurement-copy@example.com']);
+
         $this->assertSame(
-            '["copy@example.com","second@example.com"]',
+            '["copy@example.com","procurement-copy@example.com"]',
             SystemSetting::query()
                 ->where('category', 'po_workflow_notifications')
                 ->where('key', 'copy_recipients')

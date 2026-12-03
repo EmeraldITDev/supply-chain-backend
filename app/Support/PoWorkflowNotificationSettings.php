@@ -16,6 +16,7 @@ class PoWorkflowNotificationSettings
             'admin',
             'supply_chain_director',
             'supply_chain',
+            'procurement_manager',
         ], true);
     }
 
