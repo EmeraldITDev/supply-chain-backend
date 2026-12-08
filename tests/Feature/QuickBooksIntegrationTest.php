@@ -958,6 +958,11 @@ class QuickBooksIntegrationTest extends TestCase
                 ['id' => 'biz-1', 'display_name' => 'Acme Logistics', 'company_name' => 'Acme Logistics', 'email' => 'ops@acme.example.com', 'currency' => 'USD'],
                 ['id' => 'biz-2', 'display_name' => 'Delta Oil Suppliers', 'company_name' => 'Delta Oil Suppliers', 'email' => 'sales@delta.example.com', 'currency' => 'NGN'],
                 ['id' => 'biz-3', 'display_name' => 'Okafor and Sons', 'company_name' => 'Okafor and Sons', 'email' => 'info@okafor.example.com', 'currency' => 'NGN'],
+                ['id' => 'person-3', 'display_name' => 'Tyra Banks', 'company_name' => 'Tyra Banks', 'email' => 'tyra@example.com', 'currency' => 'USD'],
+                ['id' => 'person-4', 'display_name' => 'Ọlá Adébáyọ̀', 'company_name' => 'Ọlá Adébáyọ̀', 'email' => 'ola@example.com', 'currency' => 'NGN'],
+                ['id' => 'person-5', 'display_name' => 'Tunde Bakare Jr.', 'company_name' => 'Tunde Bakare Jr.', 'email' => 'tunde@example.com', 'currency' => 'NGN'],
+                ['id' => 'biz-4', 'display_name' => 'Total Energies', 'company_name' => 'Total Energies', 'email' => 'sales@total.example.com', 'currency' => 'USD'],
+                ['id' => 'biz-5', 'display_name' => 'Acme Ltd.', 'company_name' => 'Acme Ltd.', 'email' => 'sales@acme-ltd.example.com', 'currency' => 'USD'],
             ],
         ]);
         $this->app->instance(\App\Services\QuickBooksPullService::class, $pull);
@@ -972,6 +977,11 @@ class QuickBooksIntegrationTest extends TestCase
         $this->assertSame('business_import_candidate', $items['biz-1']);
         $this->assertSame('business_import_candidate', $items['biz-2']);
         $this->assertSame('business_import_candidate', $items['biz-3']);
+        $this->assertSame('likely_individual', $items['person-3'], 'Surnames that are also trade words must not pass as businesses.');
+        $this->assertSame('likely_individual', $items['person-4'], 'Names with diacritics must be checked as person names.');
+        $this->assertSame('likely_individual', $items['person-5']);
+        $this->assertSame('business_import_candidate', $items['biz-4']);
+        $this->assertSame('business_import_candidate', $items['biz-5']);
     }
 
     public function test_bulk_import_returns_mixed_results_and_retries_are_safe(): void

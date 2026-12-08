@@ -728,45 +728,59 @@ class QuickBooksSupplierService
     }
 
     /**
-     * Words that mark a supplier name as a business. Matched as whole words,
-     * with an optional plural "s", so "supplier" also covers "suppliers".
-     * Many real suppliers carry no legal suffix ("Acme Logistics"), so trade
-     * and industry words matter as much as ltd/llc/inc.
+     * Words that mark a supplier name as a business. Each entry is an exact
+     * word form (plurals are listed explicitly), compared against whole words
+     * of the name. Many real suppliers carry no legal suffix ("Acme Logistics"),
+     * so trade and industry words matter as much as ltd/llc/inc.
+     *
+     * Words that are also common personal names are left out on purpose
+     * (power, steel, marine, press, son, banks), because a person wrongly
+     * treated as a business becomes eligible for bulk import.
      */
     private const BUSINESS_NAME_WORDS = [
         // Legal forms and corporate structure
-        'ltd', 'limited', 'llc', 'llp', 'inc', 'incorporated', 'co', 'company', 'companie', 'corp', 'corporation',
-        'plc', 'gmbh', 'pty', 'nig', 'nigeria', 'group', 'holding', 'partner', 'associate', 'international', 'intl',
-        'global', 'worldwide', 'son', 'brother', 'bros',
+        'ltd', 'limited', 'llc', 'llp', 'inc', 'incorporated', 'co', 'company', 'companies', 'corp', 'corporation',
+        'plc', 'gmbh', 'pty', 'nig', 'nigeria', 'group', 'holding', 'holdings', 'partners', 'partnership',
+        'associates', 'international', 'intl', 'global', 'worldwide', 'sons', 'brothers', 'bros',
         // Trade and service descriptors
-        'service', 'solution', 'enterprise', 'venture', 'trading', 'trader', 'agency', 'agencie', 'industrie',
-        'industrial', 'consult', 'consulting', 'consultant', 'consultancy', 'system', 'technologie', 'technology',
-        'tech', 'engineering', 'engineer', 'construction', 'contractor', 'contracting', 'logistic', 'transport',
-        'haulage', 'shipping', 'marine', 'oil', 'gas', 'energy', 'petroleum', 'power', 'electrical', 'supply',
-        'supplie', 'supplier', 'store', 'mart', 'depot', 'distributor', 'distribution', 'import', 'export',
-        'manufacturing', 'manufacturer', 'product', 'resource', 'equipment', 'motor', 'pharmacy', 'pharmaceutical',
-        'hotel', 'food', 'farm', 'bank', 'insurance', 'media', 'printing', 'press', 'network', 'studio', 'lab',
-        'laboratorie', 'center', 'centre', 'hospital', 'clinic', 'school', 'academy', 'foundation', 'institute',
-        'university', 'association', 'cooperative', 'society', 'trust', 'telecom', 'communication', 'security',
-        'propertie', 'realty', 'estate', 'builder', 'steel', 'chemical', 'packaging', 'paint', 'cement', 'rental',
-        'catering', 'business', 'works', 'concept', 'project', 'partnership',
+        'service', 'services', 'solution', 'solutions', 'enterprise', 'enterprises', 'venture', 'ventures',
+        'trading', 'traders', 'agency', 'agencies', 'industry', 'industries', 'industrial', 'consult', 'consulting',
+        'consultants', 'consultancy', 'system', 'systems', 'technology', 'technologies', 'tech', 'engineering',
+        'engineers', 'construction', 'contractors', 'contracting', 'logistics', 'transport', 'haulage', 'shipping',
+        'oil', 'gas', 'energy', 'energies', 'petroleum', 'electrical', 'supply', 'supplies', 'supplier', 'suppliers',
+        'store', 'stores', 'mart', 'depot', 'distributors', 'distribution', 'imports', 'exports', 'manufacturing',
+        'manufacturers', 'products', 'resources', 'equipment', 'motors', 'pharmacy', 'pharmaceuticals', 'hotel',
+        'hotels', 'foods', 'farm', 'farms', 'bank', 'insurance', 'media', 'printing', 'network', 'networks', 'studio',
+        'studios', 'lab', 'labs', 'laboratory', 'laboratories', 'center', 'centre', 'hospital', 'clinic', 'school',
+        'academy', 'foundation', 'institute', 'university', 'association', 'cooperative', 'society', 'trust',
+        'telecom', 'telecoms', 'communications', 'security', 'properties', 'realty', 'estate', 'estates', 'builders',
+        'chemicals', 'packaging', 'paints', 'cement', 'rentals', 'catering', 'business', 'works', 'concepts',
+        'projects',
     ];
 
     private function looksLikeIndividualName(string $name): bool
     {
         $normalized = Vendor::normalizeName($name);
-        if ($normalized === '' || preg_match('/\d/', $normalized)) {
+        if ($normalized === '' || preg_match('/\d/u', $normalized)) {
             return false;
         }
 
-        $businessWords = implode('|', array_map(fn (string $word) => preg_quote($word, '/'), self::BUSINESS_NAME_WORDS));
-        if (preg_match('/\b(?:'.$businessWords.')s?\b/i', $normalized)) {
+        $parts = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY);
+        if (! is_array($parts)) {
             return false;
         }
 
-        $parts = preg_split('/\s+/', $normalized, -1, PREG_SPLIT_NO_EMPTY);
+        // "Ltd." and "Co," should still count as business words.
+        foreach ($parts as $part) {
+            if (in_array(rtrim($part, '.,'), self::BUSINESS_NAME_WORDS, true)) {
+                return false;
+            }
+        }
 
-        return is_array($parts) && count($parts) >= 2 && count($parts) <= 4 && collect($parts)->every(fn (string $part) => preg_match('/^[a-z\-\']+$/i', $part) === 1);
+        // Letters in any script (so names such as "Adébáyọ̀" are checked too),
+        // plus hyphens, straight or curly apostrophes, and a trailing dot (Jr., J.).
+        return count($parts) >= 2 && count($parts) <= 4
+            && collect($parts)->every(fn (string $part) => preg_match('/^[\p{L}\p{M}\'\x{2019}-]+\.?$/u', $part) === 1);
     }
 
     /** @param array<string, mixed> $row */
