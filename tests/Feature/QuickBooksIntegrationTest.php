@@ -610,7 +610,8 @@ class QuickBooksIntegrationTest extends TestCase
             'status' => 'Active',
         ]);
         $this->mock(QuickBooksService::class, function ($mock) {
-            $mock->shouldReceive('readVendor')->times(5)->andReturnUsing(function (string $id) {
+            // Four mappings are verified in QuickBooks; the duplicate is refused before any QuickBooks read.
+            $mock->shouldReceive('readVendor')->times(4)->andReturnUsing(function (string $id) {
                 return ['Id' => $id, 'DisplayName' => 'Multi Currency Supplier', 'currency' => match ($id) {
                     'ngn-1' => 'NGN',
                     'usd-1' => 'USD',
@@ -644,9 +645,13 @@ class QuickBooksIntegrationTest extends TestCase
             'quickbooks_vendor_id' => 'ngn-1',
             'currency' => 'NGN',
             'match_method' => 'name',
-        ])->assertUnprocessable();
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'QB_SUPPLIER_IDENTITY_CONFLICT')
+            ->assertJsonPath('conflict_type', 'quickbooks_vendor_already_mapped')
+            ->assertJsonPath('conflict.conflicting_vendor_id', $vendor->id);
 
         $this->assertSame(4, VendorQuickBooksMapping::query()->where('vendor_id', $vendor->id)->count());
+        $this->assertSame(0, VendorQuickBooksMapping::query()->where('vendor_id', $otherVendor->id)->count());
     }
 
     public function test_supplier_mapping_approval_uses_company_name_when_display_name_differs(): void

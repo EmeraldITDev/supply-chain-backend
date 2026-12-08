@@ -39,8 +39,8 @@ class SupplierResolutionServiceTest extends TestCase
 
     public function test_ambiguous_name_requires_review_instead_of_selecting_first(): void
     {
-        $this->createVendor('ECM   Transport Services', 'ecm-one@example.com');
-        $this->createVendor('ECM Transport Services', 'ecm-two@example.com');
+        $first = $this->createVendor('ECM   Transport Services', 'ecm-one@example.com');
+        $second = $this->createVendor('ECM Transport Services', 'ecm-two@example.com');
         $created = false;
 
         $result = app(SupplierResolutionService::class)->resolveOrCreate(
@@ -54,7 +54,8 @@ class SupplierResolutionServiceTest extends TestCase
         );
 
         $this->assertSame('review_required', $result['status']);
-        $this->assertSame('supplier_identity_ambiguous', $result['reason']);
+        $this->assertSame('multiple_name_matches', $result['reason']);
+        $this->assertSame([$first->id, $second->id], $result['candidate_vendor_ids']);
         $this->assertFalse($created);
         $this->assertSame(2, Vendor::query()->count());
     }
