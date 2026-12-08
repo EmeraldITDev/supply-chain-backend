@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class QuickBooksSupplierExclusion extends Model
 {
+    protected $table = 'quickbooks_supplier_exclusions';
+
     protected $fillable = [
         'realm_id',
         'quickbooks_vendor_id',
