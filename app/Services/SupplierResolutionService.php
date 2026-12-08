@@ -153,13 +153,53 @@ class SupplierResolutionService
     /**
      * @return Collection<int, Vendor>
      */
+    /** @var array<string, list<int>>|null normalized name => vendor ids */
+    private ?array $nameIndex = null;
+
+    private ?string $nameIndexSignature = null;
+
     private function findNameMatches(string $normalizedName): Collection
     {
+        $ids = $this->nameIndex()[$normalizedName] ?? [];
+        if ($ids === []) {
+            return collect();
+        }
+
+        // Load the candidates fresh and re-check, so a stale index can never produce a wrong match.
         return Vendor::query()
+            ->whereIn('id', $ids)
             ->orderBy('id')
             ->get()
             ->filter(fn (Vendor $vendor) => Vendor::normalizeName($vendor->name) === $normalizedName)
             ->values();
+    }
+
+    /**
+     * Normalized vendor names, built once and reused while the vendors table
+     * is unchanged. Comparing names needs PHP normalization, so without this
+     * every lookup loaded every vendor, which made classifying many
+     * QuickBooks suppliers slow. The signature query sees rows created or
+     * renamed in the current request or transaction, so a vendor created by an
+     * import is matched straight away.
+     *
+     * @return array<string, list<int>>
+     */
+    private function nameIndex(): array
+    {
+        $state = Vendor::query()->toBase()->selectRaw('COUNT(*) as total, MAX(id) as max_id, MAX(updated_at) as max_updated')->first();
+        $signature = implode('|', [(int) ($state->total ?? 0), (int) ($state->max_id ?? 0), (string) ($state->max_updated ?? '')]);
+        if ($this->nameIndex !== null && $this->nameIndexSignature === $signature) {
+            return $this->nameIndex;
+        }
+
+        $index = [];
+        foreach (Vendor::query()->toBase()->orderBy('id')->get(['id', 'name']) as $vendor) {
+            $index[Vendor::normalizeName($vendor->name)][] = (int) $vendor->id;
+        }
+        $this->nameIndex = $index;
+        $this->nameIndexSignature = $signature;
+
+        return $index;
     }
 
     /**
