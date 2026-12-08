@@ -170,18 +170,6 @@ class QuickBooksSupplierWorkbookTest extends TestCase
         $this->assertSame(['V-ACME', 'V-DELTA'], [$vendors->getCell('A2')->getValue(), $vendors->getCell('A3')->getValue()]);
     }
 
-    public function test_csv_export_neutralises_formula_like_supplier_names(): void
-    {
-        $this->defaultPull();
-        Sanctum::actingAs($this->finance);
-
-        $csv = file_get_contents($this->exportPath('?format=csv'));
-
-        $this->assertStringStartsWith("\xEF\xBB\xBF\"QB vendor ID\",Currency,", $csv);
-        $this->assertStringContainsString("'=HYPERLINK", $csv);
-        $this->assertStringNotContainsString(',=HYPERLINK', $csv);
-    }
-
     public function test_upload_previews_every_row_without_saving_anything(): void
     {
         $this->defaultPull();
@@ -330,26 +318,7 @@ class QuickBooksSupplierWorkbookTest extends TestCase
         $this->assertStringContainsString('Multiple suppliers share the normalized company name', $row['errors'][0]);
     }
 
-    public function test_csv_upload_with_semicolons_is_accepted(): void
-    {
-        $this->defaultPull();
-        Sanctum::actingAs($this->finance);
-        $csv = "\xEF\xBB\xBFQB vendor ID;Currency;Action;SCM vendor code;Reason / notes\n"
-            ."qb-acme-usd;usd;MATCH;V-ACME;\n"
-            ."qb-missing;NGN;MATCH;V-ACME;\n"
-            ."qb-new;NGN;;;\n";
-        $path = tempnam(sys_get_temp_dir(), 'csv-').'.csv';
-        file_put_contents($path, $csv);
-
-        $response = $this->post('/api/quickbooks/suppliers/reconciliation/workbook/imports', ['file' => new UploadedFile($path, 'matching.csv', 'text/csv', null, true)], ['Accept' => 'application/json']);
-
-        $response->assertCreated()->assertJsonPath('data.summary.skipped', 1);
-        $rows = $this->rowsById($response->json());
-        $this->assertSame('ready', $rows['qb-acme-usd']['status']);
-        $this->assertStringContainsString('not among the unlinked QuickBooks suppliers', $rows['qb-missing']['errors'][0]);
-    }
-
-    public function test_upload_rejects_a_workbook_from_another_quickbooks_company_and_files_without_the_columns(): void
+    public function test_upload_rejects_another_company_wrong_columns_and_non_excel_files(): void
     {
         $this->defaultPull();
         Sanctum::actingAs($this->finance);
@@ -362,9 +331,19 @@ class QuickBooksSupplierWorkbookTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['file']);
 
+        // A workbook without the expected columns.
+        $other = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $other->getActiveSheet()->fromArray([['Name', 'Email'], ['Acme', 'a@example.com']]);
+        $wrong = tempnam(sys_get_temp_dir(), 'wrong-').'.xlsx';
+        (new XlsxWriter($other))->save($wrong);
+        $this->post('/api/quickbooks/suppliers/reconciliation/workbook/imports', ['file' => new UploadedFile($wrong, 'wrong.xlsx', null, null, true)], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['file']);
+
+        // Only Excel workbooks are accepted.
         $csv = tempnam(sys_get_temp_dir(), 'csv-').'.csv';
-        file_put_contents($csv, "Name,Email\nAcme,a@example.com\n");
-        $this->post('/api/quickbooks/suppliers/reconciliation/workbook/imports', ['file' => new UploadedFile($csv, 'wrong.csv', 'text/csv', null, true)], ['Accept' => 'application/json'])
+        file_put_contents($csv, "QB vendor ID,Currency,Action,SCM vendor code,Reason / notes\nqb-new,NGN,IMPORT_NEW,,\n");
+        $this->post('/api/quickbooks/suppliers/reconciliation/workbook/imports', ['file' => new UploadedFile($csv, 'matching.csv', 'text/csv', null, true)], ['Accept' => 'application/json'])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['file']);
         $this->assertSame(0, QuickBooksSupplierImportBatch::query()->count());

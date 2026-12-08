@@ -225,13 +225,12 @@ class QuickBooksController extends Controller
     public function exportSupplierWorkbook(Request $request, QuickBooksSupplierWorkbookService $workbook): BinaryFileResponse|JsonResponse
     {
         $data = $request->validate([
-            'format' => ['nullable', 'string', 'in:xlsx,csv'],
             'filter' => ['nullable', 'string', 'max:40'],
             'search' => ['nullable', 'string', 'max:120'],
         ]);
 
         try {
-            $file = $workbook->export($data['format'] ?? 'xlsx', $data['filter'] ?? 'all', $data['search'] ?? null, $request->user());
+            $file = $workbook->export($data['filter'] ?? 'all', $data['search'] ?? null, $request->user());
         } catch (QuickBooksException $e) {
             return $this->quickBooksError($e);
         }
@@ -242,7 +241,7 @@ class QuickBooksController extends Controller
     public function uploadSupplierWorkbook(Request $request, QuickBooksSupplierWorkbookService $workbook): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:10240', 'extensions:xlsx,csv'],
+            'file' => ['required', 'file', 'max:10240', 'extensions:xlsx'],
         ]);
 
         try {

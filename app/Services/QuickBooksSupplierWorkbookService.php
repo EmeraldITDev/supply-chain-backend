@@ -124,7 +124,7 @@ class QuickBooksSupplierWorkbookService
     /**
      * @return array{path: string, filename: string, mime: string}
      */
-    public function export(string $format, string $filter, ?string $search, User $user): array
+    public function export(string $filter, ?string $search, User $user): array
     {
         $this->allowLargeWorkbook();
         $linkable = $this->suppliers->linkableSuppliers();
@@ -149,12 +149,6 @@ class QuickBooksSupplierWorkbookService
         }
 
         try {
-            if ($format === 'csv') {
-                $this->writeCsv($path, $rows);
-
-                return ['path' => $path, 'filename' => "quickbooks-supplier-matching-{$stamp}.csv", 'mime' => 'text/csv; charset=UTF-8'];
-            }
-
             $this->writeXlsx($path, $rows, $vendors, $links, $realmId, $user);
         } catch (\Throwable $exception) {
             @unlink($path);
@@ -344,30 +338,6 @@ class QuickBooksSupplierWorkbookService
         return [null, ''];
     }
 
-    /** @param Collection<int, array<string, string>> $rows */
-    private function writeCsv(string $path, Collection $rows): void
-    {
-        $handle = fopen($path, 'wb');
-        if ($handle === false) {
-            throw new \RuntimeException('Could not write the CSV export.');
-        }
-        fwrite($handle, "\xEF\xBB\xBF"); // BOM so Excel reads names with accents correctly.
-        fputcsv($handle, array_values(self::MATCH_COLUMNS), ',', '"', '');
-        foreach ($rows as $row) {
-            fputcsv($handle, array_map(fn (string $value) => $this->csvSafe($value), array_values($row)), ',', '"', '');
-        }
-        fclose($handle);
-    }
-
-    /**
-     * Supplier names come from QuickBooks; never let one start a formula when
-     * the CSV is opened in a spreadsheet program.
-     */
-    private function csvSafe(string $value): string
-    {
-        return preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'".$value : $value;
-    }
-
     /**
      * @param Collection<int, array<string, string>> $rows
      * @param Collection<int, Vendor> $vendors
@@ -523,8 +493,7 @@ class QuickBooksSupplierWorkbookService
     public function preview(UploadedFile $file, User $user): QuickBooksSupplierImportBatch
     {
         $this->allowLargeWorkbook();
-        $extension = strtolower($file->getClientOriginalExtension());
-        $parsed = $extension === 'csv' ? $this->readCsv($file->getRealPath()) : $this->readXlsx($file->getRealPath());
+        $parsed = $this->readXlsx($file->getRealPath());
 
         $linkable = $this->suppliers->linkableSuppliers();
         $realmId = $linkable['realm_id'];
@@ -618,37 +587,6 @@ class QuickBooksSupplierWorkbookService
     }
 
     /**
-     * @return array{realm_id: null, rows: list<array<string, mixed>>}
-     */
-    private function readCsv(string $path): array
-    {
-        $contents = file_get_contents($path);
-        if ($contents === false) {
-            throw ValidationException::withMessages(['file' => 'The CSV file could not be read.']);
-        }
-        if (str_starts_with($contents, "\xEF\xBB\xBF")) {
-            $contents = substr($contents, 3);
-        }
-        if (! mb_check_encoding($contents, 'UTF-8')) {
-            $contents = mb_convert_encoding($contents, 'UTF-8', 'Windows-1252');
-        }
-        $firstLine = strtok($contents, "\n") ?: '';
-        // Excel in many locales saves CSV with semicolons.
-        $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : ',';
-
-        $stream = fopen('php://temp', 'r+');
-        fwrite($stream, $contents);
-        rewind($stream);
-        $table = [];
-        while (($values = fgetcsv($stream, null, $delimiter, '"', '')) !== false) {
-            $table[] = array_map(fn ($value) => trim((string) $value), $values);
-        }
-        fclose($stream);
-
-        return ['realm_id' => null, 'rows' => $this->tableToRows($table)];
-    }
-
-    /**
      * @param list<list<string>> $table
      * @return list<array<string, mixed>>
      */
@@ -689,7 +627,7 @@ class QuickBooksSupplierWorkbookService
         foreach (array_slice($table, $headerIndex + 1, null, true) as $i => $values) {
             $row = ['row_number' => $i + 1];
             foreach ($columns as $key => $c) {
-                $row[$key] = $this->uncsvSafe((string) ($values[$c] ?? ''));
+                $row[$key] = (string) ($values[$c] ?? '');
             }
             if (implode('', array_map(fn ($key) => $row[$key] ?? '', self::REQUIRED_IMPORT_COLUMNS)) === '') {
                 continue;
@@ -707,12 +645,6 @@ class QuickBooksSupplierWorkbookService
     private function headerKey(string $value): string
     {
         return (string) preg_replace('/[^a-z0-9]/', '', mb_strtolower($value));
-    }
-
-    /** Undo the apostrophe the CSV export adds in front of formula-like text. */
-    private function uncsvSafe(string $value): string
-    {
-        return preg_match("/^'[=+\\-@\\t\\r]/", $value) === 1 ? substr($value, 1) : $value;
     }
 
     /**
