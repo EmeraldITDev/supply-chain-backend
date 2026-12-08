@@ -987,6 +987,10 @@ Route::middleware(['auth:sanctum', 'quickbooks.nocache'])->prefix('quickbooks')-
     Route::post('/pull/purchase-orders', [QuickBooksController::class, 'pullPurchaseOrders'])->middleware($quickBooksSyncRoles);
     Route::get('/suppliers/reconciliation', [QuickBooksController::class, 'supplierReconciliation'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
     Route::get('/suppliers/reconciliation/bulk-preview', [QuickBooksController::class, 'supplierBulkPreview'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
+    Route::get('/suppliers/reconciliation/workbook', [QuickBooksController::class, 'exportSupplierWorkbook'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
+    Route::post('/suppliers/reconciliation/workbook/imports', [QuickBooksController::class, 'uploadSupplierWorkbook'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
+    Route::get('/suppliers/reconciliation/workbook/imports/{batch}', [QuickBooksController::class, 'showSupplierWorkbookImport'])->whereNumber('batch')->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
+    Route::post('/suppliers/reconciliation/workbook/imports/{batch}/apply', [QuickBooksController::class, 'applySupplierWorkbookImport'])->whereNumber('batch')->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
     Route::post('/suppliers/bulk-import', [QuickBooksController::class, 'bulkImportSuppliers'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
     Route::post('/suppliers/bulk-exclude', [QuickBooksController::class, 'bulkExcludeSuppliers'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());
     Route::post('/suppliers/bulk-restore-exclusions', [QuickBooksController::class, 'bulkRestoreSupplierExclusions'])->middleware(\App\Support\QuickBooksRoles::supplierMiddleware());

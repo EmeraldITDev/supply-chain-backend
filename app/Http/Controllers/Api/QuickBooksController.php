@@ -6,6 +6,7 @@ use App\Exceptions\QuickBooksException;
 use App\Exceptions\QuickBooksSupplierConflictException;
 use App\Http\Controllers\Controller;
 use App\Models\MRF;
+use App\Models\QuickBooksSupplierImportBatch;
 use App\Models\QuickBooksVendorCreationRequest;
 use App\Models\Vendor;
 use App\Models\VendorQuickBooksMapping;
@@ -15,11 +16,13 @@ use App\Services\QuickBooksPullService;
 use App\Services\QuickBooksService;
 use App\Services\QuickBooksTokenService;
 use App\Services\QuickBooksSupplierService;
+use App\Services\QuickBooksSupplierWorkbookService;
 use App\Services\ScmAuditService;
 use App\Support\UserRoleNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -217,6 +220,83 @@ class QuickBooksController extends Controller
             $data['search'] ?? null,
             $data['filter'] ?? 'all',
         ));
+    }
+
+    public function exportSupplierWorkbook(Request $request, QuickBooksSupplierWorkbookService $workbook): BinaryFileResponse|JsonResponse
+    {
+        $data = $request->validate([
+            'format' => ['nullable', 'string', 'in:xlsx,csv'],
+            'filter' => ['nullable', 'string', 'max:40'],
+            'search' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        try {
+            $file = $workbook->export($data['format'] ?? 'xlsx', $data['filter'] ?? 'all', $data['search'] ?? null, $request->user());
+        } catch (QuickBooksException $e) {
+            return $this->quickBooksError($e);
+        }
+
+        return response()->download($file['path'], $file['filename'], ['Content-Type' => $file['mime']])->deleteFileAfterSend();
+    }
+
+    public function uploadSupplierWorkbook(Request $request, QuickBooksSupplierWorkbookService $workbook): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'extensions:xlsx,csv'],
+        ]);
+
+        try {
+            $batch = $workbook->preview($request->file('file'), $request->user());
+        } catch (QuickBooksException $e) {
+            return $this->quickBooksError($e);
+        }
+
+        return response()->json(['success' => true, 'data' => $workbook->present($batch)], 201);
+    }
+
+    public function showSupplierWorkbookImport(Request $request, QuickBooksSupplierImportBatch $batch, QuickBooksSupplierWorkbookService $workbook): JsonResponse
+    {
+        $this->authorizeImportBatch($request, $batch);
+
+        return response()->json(['success' => true, 'data' => $workbook->present($batch)]);
+    }
+
+    public function applySupplierWorkbookImport(Request $request, QuickBooksSupplierImportBatch $batch, QuickBooksSupplierWorkbookService $workbook): JsonResponse
+    {
+        $this->authorizeImportBatch($request, $batch);
+        $data = $request->validate([
+            'limit' => ['nullable', 'integer', 'min:1', 'max:'.QuickBooksSupplierWorkbookService::APPLY_CHUNK_MAX],
+        ]);
+        if ($batch->realm_id !== $this->tokens->realmId()) {
+            return response()->json([
+                'success' => false,
+                'code' => 'QB_REALM_CHANGED',
+                'message' => 'This upload was checked against a different QuickBooks company. Upload the workbook again.',
+            ], 409);
+        }
+
+        try {
+            $batch = $workbook->apply($batch, $request->user(), (int) ($data['limit'] ?? QuickBooksSupplierWorkbookService::APPLY_CHUNK_MAX));
+        } catch (QuickBooksException $e) {
+            return $this->quickBooksError($e);
+        } catch (QuickBooksSupplierConflictException $exception) {
+            return response()->json([
+                'success' => false,
+                'code' => 'QB_IMPORT_BATCH_BUSY',
+                'message' => $exception->getMessage(),
+            ], 409);
+        }
+
+        return response()->json(['success' => true, 'data' => $workbook->present($batch)]);
+    }
+
+    /**
+     * Only the person who uploaded a workbook can see or apply its preview,
+     * so nobody applies decisions they have not reviewed.
+     */
+    private function authorizeImportBatch(Request $request, QuickBooksSupplierImportBatch $batch): void
+    {
+        abort_unless((int) $batch->uploaded_by === (int) $request->user()->id, 403, 'Only the person who uploaded this workbook can view or apply it.');
     }
 
     public function bulkImportSuppliers(Request $request): JsonResponse

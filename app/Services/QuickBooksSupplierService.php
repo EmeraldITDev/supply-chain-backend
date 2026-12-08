@@ -17,6 +17,12 @@ class QuickBooksSupplierService
 
     private const PREVIEW_MAX = 5000;
 
+    /** Match method recorded for mappings confirmed through the matching workbook. */
+    public const SPREADSHEET_MATCH_METHOD = 'spreadsheet';
+
+    /** Methods where a person, not the matcher, asserted the supplier identity. */
+    private const MANUAL_MATCH_METHODS = ['manual', self::SPREADSHEET_MATCH_METHOD];
+
     public function __construct(
         private QuickBooksPullService $pull,
         private QuickBooksService $quickBooks,
@@ -65,40 +71,9 @@ class QuickBooksSupplierService
     {
         $page = max(1, $page);
         $perPage = min(self::PREVIEW_MAX, max(1, $perPage));
-        $realmId = $this->tokens->realmId();
         $preview = $this->reconciliationPreview();
-        $mappings = VendorQuickBooksMapping::query()->where('realm_id', $realmId)->get()
-            ->keyBy(fn (VendorQuickBooksMapping $mapping) => $mapping->quickbooks_vendor_id.'|'.$mapping->currency);
-        $exclusions = QuickBooksSupplierExclusion::query()->where('realm_id', $realmId)->get()
-            ->keyBy(fn (QuickBooksSupplierExclusion $exclusion) => $exclusion->quickbooks_vendor_id.'|'.$exclusion->currency);
-
-        $rows = collect($preview['unmatched'])->map(function (array $row) use ($mappings, $exclusions, $realmId) {
-            $vendorId = (string) ($row['id'] ?? '');
-            $currency = strtoupper((string) ($row['currency'] ?? ''));
-            $key = $vendorId.'|'.$currency;
-            $mapping = $mappings->get($key);
-            $exclusion = $exclusions->get($key);
-            $classification = $this->classifyUnmatchedVendor($row, $mappings, $realmId);
-
-            if ($mapping) {
-                $classification = ['code' => 'already_linked', 'label' => 'Already linked', 'explanation' => 'A QuickBooks mapping already exists for this realm and currency.', 'eligible_import' => false];
-            } elseif ($exclusion?->status === 'excluded') {
-                $classification = ['code' => 'previously_excluded', 'label' => 'Previously excluded', 'explanation' => $exclusion->reason, 'eligible_import' => false];
-            }
-
-            return [
-                ...$row,
-                'realm_id' => $realmId,
-                'classification' => $classification['code'],
-                'classification_label' => $classification['label'],
-                'classification_explanation' => $classification['explanation'],
-                'eligible_import' => $classification['eligible_import'],
-                'mapping_id' => $mapping?->id,
-                'exclusion_id' => $exclusion?->id,
-                'exclusion_status' => $exclusion?->status,
-                'exclusion_reason' => $exclusion?->reason,
-            ];
-        });
+        $realmId = (string) $preview['realm_id'];
+        $rows = $this->classifyUnmatchedRows($preview['unmatched'], $realmId);
 
         if ($search !== null && trim($search) !== '') {
             $needle = mb_strtolower(trim($search));
@@ -135,6 +110,98 @@ class QuickBooksSupplierService
                 'already_linked',
             ],
         ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $unmatched
+     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     */
+    private function classifyUnmatchedRows(array $unmatched, string $realmId): \Illuminate\Support\Collection
+    {
+        $mappings = VendorQuickBooksMapping::query()->where('realm_id', $realmId)->get()
+            ->keyBy(fn (VendorQuickBooksMapping $mapping) => $mapping->quickbooks_vendor_id.'|'.$mapping->currency);
+        $exclusions = QuickBooksSupplierExclusion::query()->where('realm_id', $realmId)->get()
+            ->keyBy(fn (QuickBooksSupplierExclusion $exclusion) => $exclusion->quickbooks_vendor_id.'|'.$exclusion->currency);
+
+        return collect($unmatched)->map(function (array $row) use ($mappings, $exclusions, $realmId) {
+            $vendorId = (string) ($row['id'] ?? '');
+            $currency = strtoupper((string) ($row['currency'] ?? ''));
+            $key = $vendorId.'|'.$currency;
+            $mapping = $mappings->get($key);
+            $exclusion = $exclusions->get($key);
+            $classification = $this->classifyUnmatchedVendor($row, $mappings, $realmId);
+
+            if ($mapping) {
+                $classification = ['code' => 'already_linked', 'label' => 'Already linked', 'explanation' => 'A QuickBooks mapping already exists for this realm and currency.', 'eligible_import' => false];
+            } elseif ($exclusion?->status === 'excluded') {
+                $classification = ['code' => 'previously_excluded', 'label' => 'Previously excluded', 'explanation' => $exclusion->reason, 'eligible_import' => false];
+            }
+
+            return [
+                ...$row,
+                'realm_id' => $realmId,
+                'classification' => $classification['code'],
+                'classification_label' => $classification['label'],
+                'classification_explanation' => $classification['explanation'],
+                'eligible_import' => $classification['eligible_import'],
+                'mapping_id' => $mapping?->id,
+                'exclusion_id' => $exclusion?->id,
+                'exclusion_status' => $exclusion?->status,
+                'exclusion_reason' => $exclusion?->reason,
+            ];
+        });
+    }
+
+    /**
+     * Every QuickBooks supplier in the connected realm that is not linked yet,
+     * from one QuickBooks pull: the matcher's own proposals ("proposed") and
+     * the unmatched suppliers with their bulk-review classification.
+     *
+     * @return array{realm_id: string, rows: list<array<string, mixed>>}
+     */
+    public function linkableSuppliers(): array
+    {
+        $preview = $this->reconciliationPreview();
+        $realmId = (string) $preview['realm_id'];
+        $rows = [];
+
+        foreach ($preview['matched'] as $row) {
+            $linked = ($row['mapping_status'] ?? null) === VendorQuickBooksMapping::STATUS_APPROVED;
+            $rows[] = [
+                'id' => (string) ($row['quickbooks_vendor_id'] ?? ''),
+                'display_name' => $row['quickbooks_name'] ?? null,
+                'company_name' => $row['quickbooks_company_name'] ?? null,
+                'email' => $row['quickbooks_email'] ?? null,
+                'currency' => strtoupper((string) ($row['currency'] ?? '')),
+                'source' => 'proposed',
+                'classification' => $linked ? 'already_linked' : (($row['match_status'] ?? null) === 'matched' ? 'proposed_match' : 'proposed_review'),
+                'classification_label' => $linked ? 'Already linked' : (($row['match_status'] ?? null) === 'matched' ? 'Proposed match' : 'Proposed match - needs review'),
+                'eligible_import' => false,
+                'proposed_vendor_id' => $row['scm_vendor_id'] ?? null,
+                'candidate_vendor_ids' => array_map('intval', $row['candidate_scm_vendor_ids'] ?? []),
+                'match_method' => $row['match_method'] ?? null,
+            ];
+        }
+
+        foreach ($this->classifyUnmatchedRows($preview['unmatched'], $realmId) as $row) {
+            $rows[] = [
+                'id' => (string) ($row['id'] ?? ''),
+                'display_name' => $row['display_name'] ?? null,
+                'company_name' => $row['company_name'] ?? null,
+                'email' => $row['email'] ?? null,
+                'currency' => strtoupper((string) ($row['currency'] ?? '')),
+                'source' => 'unmatched',
+                'classification' => $row['classification'],
+                'classification_label' => $row['classification_label'],
+                'classification_explanation' => $row['classification_explanation'] ?? null,
+                'eligible_import' => (bool) $row['eligible_import'],
+                'proposed_vendor_id' => null,
+                'candidate_vendor_ids' => [],
+                'match_method' => null,
+            ];
+        }
+
+        return ['realm_id' => $realmId, 'rows' => $rows];
     }
 
     /**
@@ -261,86 +328,14 @@ class QuickBooksSupplierService
             throw ValidationException::withMessages(['quickbooks_vendor_id' => 'A QuickBooks vendor ID is required.']);
         }
 
-        $existingMapping = VendorQuickBooksMapping::query()
-            ->where('vendor_id', $vendor->id)
-            ->where('realm_id', $realmId)
-            ->where('currency', $currency)
-            ->first();
-        $existingQuickBooksMapping = VendorQuickBooksMapping::query()
-            ->where('realm_id', $realmId)
-            ->where('quickbooks_vendor_id', $quickbooksVendorId)
-            ->first();
-
-        if ($existingQuickBooksMapping && (int) $existingQuickBooksMapping->vendor_id !== (int) $vendor->id) {
-            throw new QuickBooksSupplierConflictException(
-                'quickbooks_vendor_already_mapped',
-                'This QuickBooks supplier is already mapped to another SCM supplier.',
-                'Review the existing SCM supplier mapping before approving this proposal.',
-                [
-                    'realm_id' => $realmId,
-                    'quickbooks_vendor_id' => $quickbooksVendorId,
-                    'selected_vendor_id' => $vendor->id,
-                    'conflicting_vendor_id' => $existingQuickBooksMapping->vendor_id,
-                ],
-            );
-        }
-
-        if ($existingQuickBooksMapping
-            && (int) $existingQuickBooksMapping->vendor_id === (int) $vendor->id
-            && (string) $existingQuickBooksMapping->currency !== $currency
-        ) {
-            throw new QuickBooksSupplierConflictException(
-                'quickbooks_vendor_currency_mapping_exists',
-                'This QuickBooks supplier profile is already mapped for another currency.',
-                'Use the QuickBooks supplier profile that matches the requested currency; do not reuse one profile across currencies.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'currency' => $currency,
-                    'existing_currency' => $existingQuickBooksMapping->currency,
-                    'quickbooks_vendor_id' => $quickbooksVendorId,
-                ],
-            );
-        }
-
-        if ($existingMapping && (string) $existingMapping->quickbooks_vendor_id !== $quickbooksVendorId) {
-            throw new QuickBooksSupplierConflictException(
-                'supplier_currency_mapping_exists',
-                'This SCM supplier already has a different QuickBooks mapping for this realm and currency.',
-                'Review the existing mapping; an approved mapping cannot be silently replaced.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'currency' => $currency,
-                    'existing_quickbooks_vendor_id' => $existingMapping->quickbooks_vendor_id,
-                    'proposed_quickbooks_vendor_id' => $quickbooksVendorId,
-                ],
-            );
-        }
+        $existingMapping = $this->assertStoredMappingsAllow($vendor, $quickbooksVendorId, $currency, $realmId);
 
         if ($existingMapping?->status === VendorQuickBooksMapping::STATUS_APPROVED
             && (string) $existingMapping->quickbooks_vendor_id === $quickbooksVendorId) {
             return $existingMapping->fresh();
         }
 
-        $legacyQuickBooksVendorId = trim((string) $vendor->quickbooks_vendor_id);
-        if ($currency === PurchaseOrderCurrency::DEFAULT
-            && $legacyQuickBooksVendorId !== ''
-            && $legacyQuickBooksVendorId !== $quickbooksVendorId
-        ) {
-            throw new QuickBooksSupplierConflictException(
-                'legacy_vendor_id_conflict',
-                'The legacy SCM QuickBooks vendor ID differs from the proposed authoritative mapping.',
-                'Verify the legacy vendor ID and approve the correct mapping explicitly; no legacy value was overwritten.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'currency' => $currency,
-                    'legacy_quickbooks_vendor_id' => $legacyQuickBooksVendorId,
-                    'proposed_quickbooks_vendor_id' => $quickbooksVendorId,
-                ],
-            );
-        }
+        $this->assertLegacyVendorIdAllows($vendor, $quickbooksVendorId, $currency, $realmId);
 
         $quickbooksVendor = $this->quickBooks->readVendor($quickbooksVendorId);
         if ($quickbooksVendor === null) {
@@ -349,98 +344,15 @@ class QuickBooksSupplierService
         if ($quickbooksVendor['currency'] !== $currency) {
             throw ValidationException::withMessages(['currency' => 'The QuickBooks vendor currency does not match the requested mapping currency.']);
         }
-        $quickbooksEmail = is_string($quickbooksVendor['email'] ?? null)
-            ? $quickbooksVendor['email']
-            : '';
-        $companyName = trim((string) ($quickbooksVendor['CompanyName'] ?? ''));
-        $displayName = trim((string) ($quickbooksVendor['DisplayName'] ?? ''));
-        $identityName = $companyName !== '' ? $companyName : $displayName;
-        $identity = $this->resolution->resolve($identityName, $quickbooksEmail);
-        if ($identity['status'] === 'review_required') {
-            throw new QuickBooksSupplierConflictException(
-                'identity_ambiguous',
-                $identity['message'] ?? 'The QuickBooks supplier identity is ambiguous.',
-                'Review the candidate SCM supplier IDs and resolve duplicate or conflicting identity evidence before approval.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'quickbooks_vendor_id' => $quickbooksVendorId,
-                    'candidate_vendor_ids' => $identity['candidate_vendor_ids'] ?? [],
-                    'identity_reason' => $identity['reason'] ?? null,
-                    'company_name' => $companyName ?: null,
-                    'display_name' => $displayName ?: null,
-                    'email' => $quickbooksEmail ?: null,
-                ],
-            );
-        }
-        if ($identity['status'] === 'matched' && (int) $identity['vendor']->id !== (int) $vendor->id) {
-            throw new QuickBooksSupplierConflictException(
-                'identity_match_conflict',
-                'The QuickBooks supplier identity matches a different SCM supplier.',
-                'Approve the mapping against the matched SCM supplier or resolve the supplier identity before retrying.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'matched_vendor_id' => $identity['vendor']->id,
-                    'quickbooks_vendor_id' => $quickbooksVendorId,
-                    'matched_on' => $identity['matched_on'] ?? null,
-                ],
-            );
-        }
-
-        if ($companyName !== '' && $displayName !== ''
-            && Vendor::normalizeName($companyName) !== Vendor::normalizeName($displayName)
-        ) {
-            $displayIdentity = $this->resolution->resolve($displayName, $quickbooksEmail);
-            $displayCandidates = array_map('intval', $displayIdentity['candidate_vendor_ids'] ?? []);
-            if ($displayIdentity['status'] === 'review_required'
-                && array_diff($displayCandidates, [(int) $vendor->id]) !== []
-            ) {
-                throw new QuickBooksSupplierConflictException(
-                    'identity_evidence_conflict',
-                    'QuickBooks CompanyName and DisplayName provide ambiguous SCM identity evidence.',
-                    'Review both QuickBooks names and the candidate SCM supplier IDs before approval.',
-                    [
-                        'realm_id' => $realmId,
-                        'selected_vendor_id' => $vendor->id,
-                        'company_name_vendor_id' => $identity['vendor']?->id,
-                        'display_name_candidate_vendor_ids' => $displayCandidates,
-                        'quickbooks_vendor_id' => $quickbooksVendorId,
-                    ],
-                );
-            }
-            if ($displayIdentity['status'] === 'matched'
-                && (int) $displayIdentity['vendor']->id !== (int) $vendor->id
-            ) {
-                throw new QuickBooksSupplierConflictException(
-                    'identity_evidence_conflict',
-                    'QuickBooks CompanyName and DisplayName identify different SCM suppliers.',
-                    'Review both QuickBooks names and select the correct SCM supplier before approval.',
-                    [
-                        'realm_id' => $realmId,
-                        'selected_vendor_id' => $vendor->id,
-                        'company_name_vendor_id' => $identity['vendor']?->id,
-                        'display_name_vendor_id' => $displayIdentity['vendor']->id,
-                        'quickbooks_vendor_id' => $quickbooksVendorId,
-                    ],
-                );
-            }
-        }
-        if ($identity['status'] !== 'matched' && $matchMethod !== 'manual') {
-            throw new QuickBooksSupplierConflictException(
-                'identity_unmatched',
-                'The QuickBooks supplier could not be matched unambiguously to the selected SCM supplier.',
-                'Use manual review only after confirming the supplier identity and supporting evidence.',
-                [
-                    'realm_id' => $realmId,
-                    'selected_vendor_id' => $vendor->id,
-                    'quickbooks_vendor_id' => $quickbooksVendorId,
-                    'company_name' => $companyName ?: null,
-                    'display_name' => $displayName ?: null,
-                    'email' => $quickbooksEmail ?: null,
-                ],
-            );
-        }
+        $this->assertIdentityAllowsMapping(
+            $vendor,
+            $quickbooksVendorId,
+            trim((string) ($quickbooksVendor['CompanyName'] ?? '')),
+            trim((string) ($quickbooksVendor['DisplayName'] ?? '')),
+            is_string($quickbooksVendor['email'] ?? null) ? $quickbooksVendor['email'] : '',
+            $matchMethod,
+            $realmId,
+        );
 
         $mapping = DB::transaction(function () use ($vendor, $quickbooksVendorId, $currency, $matchMethod, $approvedBy, $realmId) {
             $existingVendorMapping = VendorQuickBooksMapping::query()
@@ -512,6 +424,244 @@ class QuickBooksSupplierService
         ]);
 
         return $mapping;
+    }
+
+    /**
+     * Read-only check of the mappings already stored for this realm. Returns
+     * the SCM supplier's existing mapping for the currency, if any.
+     */
+    private function assertStoredMappingsAllow(Vendor $vendor, string $quickbooksVendorId, string $currency, string $realmId): ?VendorQuickBooksMapping
+    {
+        $existingMapping = VendorQuickBooksMapping::query()
+            ->where('vendor_id', $vendor->id)
+            ->where('realm_id', $realmId)
+            ->where('currency', $currency)
+            ->first();
+        $existingQuickBooksMapping = VendorQuickBooksMapping::query()
+            ->where('realm_id', $realmId)
+            ->where('quickbooks_vendor_id', $quickbooksVendorId)
+            ->first();
+
+        if ($existingQuickBooksMapping && (int) $existingQuickBooksMapping->vendor_id !== (int) $vendor->id) {
+            throw new QuickBooksSupplierConflictException(
+                'quickbooks_vendor_already_mapped',
+                'This QuickBooks supplier is already mapped to another SCM supplier.',
+                'Review the existing SCM supplier mapping before approving this proposal.',
+                [
+                    'realm_id' => $realmId,
+                    'quickbooks_vendor_id' => $quickbooksVendorId,
+                    'selected_vendor_id' => $vendor->id,
+                    'conflicting_vendor_id' => $existingQuickBooksMapping->vendor_id,
+                ],
+            );
+        }
+
+        if ($existingQuickBooksMapping
+            && (int) $existingQuickBooksMapping->vendor_id === (int) $vendor->id
+            && (string) $existingQuickBooksMapping->currency !== $currency
+        ) {
+            throw new QuickBooksSupplierConflictException(
+                'quickbooks_vendor_currency_mapping_exists',
+                'This QuickBooks supplier profile is already mapped for another currency.',
+                'Use the QuickBooks supplier profile that matches the requested currency; do not reuse one profile across currencies.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'currency' => $currency,
+                    'existing_currency' => $existingQuickBooksMapping->currency,
+                    'quickbooks_vendor_id' => $quickbooksVendorId,
+                ],
+            );
+        }
+
+        if ($existingMapping && (string) $existingMapping->quickbooks_vendor_id !== $quickbooksVendorId) {
+            throw new QuickBooksSupplierConflictException(
+                'supplier_currency_mapping_exists',
+                'This SCM supplier already has a different QuickBooks mapping for this realm and currency.',
+                'Review the existing mapping; an approved mapping cannot be silently replaced.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'currency' => $currency,
+                    'existing_quickbooks_vendor_id' => $existingMapping->quickbooks_vendor_id,
+                    'proposed_quickbooks_vendor_id' => $quickbooksVendorId,
+                ],
+            );
+        }
+
+        return $existingMapping;
+    }
+
+    private function assertLegacyVendorIdAllows(Vendor $vendor, string $quickbooksVendorId, string $currency, string $realmId): void
+    {
+        $legacyQuickBooksVendorId = trim((string) $vendor->quickbooks_vendor_id);
+        if ($currency === PurchaseOrderCurrency::DEFAULT
+            && $legacyQuickBooksVendorId !== ''
+            && $legacyQuickBooksVendorId !== $quickbooksVendorId
+        ) {
+            throw new QuickBooksSupplierConflictException(
+                'legacy_vendor_id_conflict',
+                'The legacy SCM QuickBooks vendor ID differs from the proposed authoritative mapping.',
+                'Verify the legacy vendor ID and approve the correct mapping explicitly; no legacy value was overwritten.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'currency' => $currency,
+                    'legacy_quickbooks_vendor_id' => $legacyQuickBooksVendorId,
+                    'proposed_quickbooks_vendor_id' => $quickbooksVendorId,
+                ],
+            );
+        }
+    }
+
+    /**
+     * Identity evidence from the QuickBooks names and email must not point to
+     * a different SCM supplier. A spreadsheet match is an explicit human
+     * decision, so it may resolve an ambiguous identity, but only by choosing
+     * one of the candidate suppliers the evidence points to.
+     */
+    private function assertIdentityAllowsMapping(
+        Vendor $vendor,
+        string $quickbooksVendorId,
+        string $companyName,
+        string $displayName,
+        string $quickbooksEmail,
+        string $matchMethod,
+        string $realmId,
+    ): void {
+        $identityName = $companyName !== '' ? $companyName : $displayName;
+
+        $identity = $this->resolution->resolve($identityName, $quickbooksEmail);
+        if ($identity['status'] === 'review_required'
+            && ! $this->humanResolvesAmbiguity($vendor, $matchMethod, $identity['candidate_vendor_ids'] ?? [])
+        ) {
+            throw new QuickBooksSupplierConflictException(
+                'identity_ambiguous',
+                $identity['message'] ?? 'The QuickBooks supplier identity is ambiguous.',
+                'Review the candidate SCM supplier IDs and resolve duplicate or conflicting identity evidence before approval.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'quickbooks_vendor_id' => $quickbooksVendorId,
+                    'candidate_vendor_ids' => $identity['candidate_vendor_ids'] ?? [],
+                    'identity_reason' => $identity['reason'] ?? null,
+                    'company_name' => $companyName ?: null,
+                    'display_name' => $displayName ?: null,
+                    'email' => $quickbooksEmail ?: null,
+                ],
+            );
+        }
+        if ($identity['status'] === 'matched' && (int) $identity['vendor']->id !== (int) $vendor->id) {
+            throw new QuickBooksSupplierConflictException(
+                'identity_match_conflict',
+                'The QuickBooks supplier identity matches a different SCM supplier.',
+                'Approve the mapping against the matched SCM supplier or resolve the supplier identity before retrying.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'matched_vendor_id' => $identity['vendor']->id,
+                    'quickbooks_vendor_id' => $quickbooksVendorId,
+                    'matched_on' => $identity['matched_on'] ?? null,
+                ],
+            );
+        }
+
+        if ($companyName !== '' && $displayName !== ''
+            && Vendor::normalizeName($companyName) !== Vendor::normalizeName($displayName)
+        ) {
+            $displayIdentity = $this->resolution->resolve($displayName, $quickbooksEmail);
+            $displayCandidates = array_map('intval', $displayIdentity['candidate_vendor_ids'] ?? []);
+            if ($displayIdentity['status'] === 'review_required'
+                && array_diff($displayCandidates, [(int) $vendor->id]) !== []
+                && ! $this->humanResolvesAmbiguity($vendor, $matchMethod, $displayCandidates)
+            ) {
+                throw new QuickBooksSupplierConflictException(
+                    'identity_evidence_conflict',
+                    'QuickBooks CompanyName and DisplayName provide ambiguous SCM identity evidence.',
+                    'Review both QuickBooks names and the candidate SCM supplier IDs before approval.',
+                    [
+                        'realm_id' => $realmId,
+                        'selected_vendor_id' => $vendor->id,
+                        'company_name_vendor_id' => $identity['vendor']?->id,
+                        'display_name_candidate_vendor_ids' => $displayCandidates,
+                        'quickbooks_vendor_id' => $quickbooksVendorId,
+                    ],
+                );
+            }
+            if ($displayIdentity['status'] === 'matched'
+                && (int) $displayIdentity['vendor']->id !== (int) $vendor->id
+            ) {
+                throw new QuickBooksSupplierConflictException(
+                    'identity_evidence_conflict',
+                    'QuickBooks CompanyName and DisplayName identify different SCM suppliers.',
+                    'Review both QuickBooks names and select the correct SCM supplier before approval.',
+                    [
+                        'realm_id' => $realmId,
+                        'selected_vendor_id' => $vendor->id,
+                        'company_name_vendor_id' => $identity['vendor']?->id,
+                        'display_name_vendor_id' => $displayIdentity['vendor']->id,
+                        'quickbooks_vendor_id' => $quickbooksVendorId,
+                    ],
+                );
+            }
+        }
+        if ($identity['status'] !== 'matched' && ! in_array($matchMethod, self::MANUAL_MATCH_METHODS, true)) {
+            throw new QuickBooksSupplierConflictException(
+                'identity_unmatched',
+                'The QuickBooks supplier could not be matched unambiguously to the selected SCM supplier.',
+                'Use manual review only after confirming the supplier identity and supporting evidence.',
+                [
+                    'realm_id' => $realmId,
+                    'selected_vendor_id' => $vendor->id,
+                    'quickbooks_vendor_id' => $quickbooksVendorId,
+                    'company_name' => $companyName ?: null,
+                    'display_name' => $displayName ?: null,
+                    'email' => $quickbooksEmail ?: null,
+                ],
+            );
+        }
+    }
+
+    /** @param list<int|string> $candidateVendorIds */
+    private function humanResolvesAmbiguity(Vendor $vendor, string $matchMethod, array $candidateVendorIds): bool
+    {
+        return $matchMethod === self::SPREADSHEET_MATCH_METHOD
+            && in_array((int) $vendor->id, array_map('intval', $candidateVendorIds), true);
+    }
+
+    /**
+     * Run every mapping check approveMapping() runs, without writing anything
+     * or calling QuickBooks. Used to preview spreadsheet matches.
+     *
+     * @return array{status: 'allowed'|'already_linked'|'blocked', message: ?string}
+     */
+    public function mappingCheck(
+        Vendor $vendor,
+        string $quickbooksVendorId,
+        string $currency,
+        ?string $companyName,
+        ?string $displayName,
+        ?string $email,
+        string $matchMethod = self::SPREADSHEET_MATCH_METHOD,
+    ): array {
+        try {
+            $currency = $this->validatedCurrency($currency);
+            $realmId = $this->tokens->realmId();
+            $quickbooksVendorId = trim($quickbooksVendorId);
+            $existingMapping = $this->assertStoredMappingsAllow($vendor, $quickbooksVendorId, $currency, $realmId);
+            if ($existingMapping?->status === VendorQuickBooksMapping::STATUS_APPROVED
+                && (string) $existingMapping->quickbooks_vendor_id === $quickbooksVendorId) {
+                return ['status' => 'already_linked', 'message' => 'Already linked to this SCM supplier.'];
+            }
+            $this->assertLegacyVendorIdAllows($vendor, $quickbooksVendorId, $currency, $realmId);
+            $this->assertIdentityAllowsMapping($vendor, $quickbooksVendorId, trim((string) $companyName), trim((string) $displayName), trim((string) $email), $matchMethod, $realmId);
+        } catch (QuickBooksSupplierConflictException $exception) {
+            return ['status' => 'blocked', 'message' => $exception->getMessage()];
+        } catch (ValidationException $exception) {
+            return ['status' => 'blocked', 'message' => collect($exception->errors())->flatten()->first() ?? $exception->getMessage()];
+        }
+
+        return ['status' => 'allowed', 'message' => null];
     }
 
     public function importVendor(string $quickbooksVendorId, string $currency, int $actorId): array
