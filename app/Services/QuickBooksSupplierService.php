@@ -727,10 +727,40 @@ class QuickBooksSupplierService
         return ['code' => 'business_import_candidate', 'label' => 'Business import candidate', 'explanation' => 'No existing SCM identity match was found and the record has usable business identity evidence.', 'eligible_import' => true];
     }
 
+    /**
+     * Words that mark a supplier name as a business. Matched as whole words,
+     * with an optional plural "s", so "supplier" also covers "suppliers".
+     * Many real suppliers carry no legal suffix ("Acme Logistics"), so trade
+     * and industry words matter as much as ltd/llc/inc.
+     */
+    private const BUSINESS_NAME_WORDS = [
+        // Legal forms and corporate structure
+        'ltd', 'limited', 'llc', 'llp', 'inc', 'incorporated', 'co', 'company', 'companie', 'corp', 'corporation',
+        'plc', 'gmbh', 'pty', 'nig', 'nigeria', 'group', 'holding', 'partner', 'associate', 'international', 'intl',
+        'global', 'worldwide', 'son', 'brother', 'bros',
+        // Trade and service descriptors
+        'service', 'solution', 'enterprise', 'venture', 'trading', 'trader', 'agency', 'agencie', 'industrie',
+        'industrial', 'consult', 'consulting', 'consultant', 'consultancy', 'system', 'technologie', 'technology',
+        'tech', 'engineering', 'engineer', 'construction', 'contractor', 'contracting', 'logistic', 'transport',
+        'haulage', 'shipping', 'marine', 'oil', 'gas', 'energy', 'petroleum', 'power', 'electrical', 'supply',
+        'supplie', 'supplier', 'store', 'mart', 'depot', 'distributor', 'distribution', 'import', 'export',
+        'manufacturing', 'manufacturer', 'product', 'resource', 'equipment', 'motor', 'pharmacy', 'pharmaceutical',
+        'hotel', 'food', 'farm', 'bank', 'insurance', 'media', 'printing', 'press', 'network', 'studio', 'lab',
+        'laboratorie', 'center', 'centre', 'hospital', 'clinic', 'school', 'academy', 'foundation', 'institute',
+        'university', 'association', 'cooperative', 'society', 'trust', 'telecom', 'communication', 'security',
+        'propertie', 'realty', 'estate', 'builder', 'steel', 'chemical', 'packaging', 'paint', 'cement', 'rental',
+        'catering', 'business', 'works', 'concept', 'project', 'partnership',
+    ];
+
     private function looksLikeIndividualName(string $name): bool
     {
         $normalized = Vendor::normalizeName($name);
-        if ($normalized === '' || preg_match('/\d|\b(ltd|limited|llc|inc|company|corp|services|enterprise|ventures|trading|agency|plc|group)\b/i', $normalized)) {
+        if ($normalized === '' || preg_match('/\d/', $normalized)) {
+            return false;
+        }
+
+        $businessWords = implode('|', array_map(fn (string $word) => preg_quote($word, '/'), self::BUSINESS_NAME_WORDS));
+        if (preg_match('/\b(?:'.$businessWords.')s?\b/i', $normalized)) {
             return false;
         }
 

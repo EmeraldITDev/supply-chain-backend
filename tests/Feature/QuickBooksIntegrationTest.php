@@ -946,6 +946,34 @@ class QuickBooksIntegrationTest extends TestCase
             ->assertJsonPath('data.items.1.classification', 'possible_duplicate');
     }
 
+    public function test_bulk_supplier_preview_only_flags_person_like_names_as_individuals(): void
+    {
+        $this->storeConnection();
+        $pull = \Mockery::mock(\App\Services\QuickBooksPullService::class);
+        $pull->shouldReceive('pullVendors')->once()->andReturn([
+            'matched' => [],
+            'unmatched' => [
+                ['id' => 'person-1', 'display_name' => 'John Smith', 'company_name' => 'John Smith', 'email' => 'john@example.com', 'currency' => 'USD'],
+                ['id' => 'person-2', 'display_name' => 'Adaeze Okafor', 'company_name' => 'Adaeze Okafor', 'email' => 'adaeze@example.com', 'currency' => 'NGN'],
+                ['id' => 'biz-1', 'display_name' => 'Acme Logistics', 'company_name' => 'Acme Logistics', 'email' => 'ops@acme.example.com', 'currency' => 'USD'],
+                ['id' => 'biz-2', 'display_name' => 'Delta Oil Suppliers', 'company_name' => 'Delta Oil Suppliers', 'email' => 'sales@delta.example.com', 'currency' => 'NGN'],
+                ['id' => 'biz-3', 'display_name' => 'Okafor and Sons', 'company_name' => 'Okafor and Sons', 'email' => 'info@okafor.example.com', 'currency' => 'NGN'],
+            ],
+        ]);
+        $this->app->instance(\App\Services\QuickBooksPullService::class, $pull);
+
+        Sanctum::actingAs(User::factory()->create(['supply_chain_role' => 'finance']));
+        $items = collect($this->getJson('/api/quickbooks/suppliers/reconciliation/bulk-preview?per_page=50')
+            ->assertOk()
+            ->json('data.items'))->pluck('classification', 'id');
+
+        $this->assertSame('likely_individual', $items['person-1']);
+        $this->assertSame('likely_individual', $items['person-2']);
+        $this->assertSame('business_import_candidate', $items['biz-1']);
+        $this->assertSame('business_import_candidate', $items['biz-2']);
+        $this->assertSame('business_import_candidate', $items['biz-3']);
+    }
+
     public function test_bulk_import_returns_mixed_results_and_retries_are_safe(): void
     {
         $this->storeConnection();
