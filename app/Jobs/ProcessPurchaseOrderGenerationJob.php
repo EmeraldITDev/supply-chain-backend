@@ -6,6 +6,7 @@ use App\Models\MRF;
 use App\Models\ProcurementDocument;
 use App\Models\User;
 use App\Services\PaymentScheduleService;
+use App\Services\PoCreationAttestationService;
 use App\Services\ProcurementDocumentService;
 use App\Services\PurchaseOrderPdfService;
 use App\Services\WorkflowStateService;
@@ -17,6 +18,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use App\Support\PoTaxCalculator;
 
 class ProcessPurchaseOrderGenerationJob implements ShouldQueue
@@ -147,18 +149,28 @@ class ProcessPurchaseOrderGenerationJob implements ShouldQueue
             'current_stage' => 'supply_chain',
         ];
 
-        $mrf->update($taxFields + $workflowFields + [
-            'po_number' => $poNumber,
-            'unsigned_po_url' => $poUrl,
-            'unsigned_po_share_url' => $poUrl,
-            'po_generated_at' => now(),
-            'po_draft_saved_at' => null,
-            'po_value' => $poTotal > 0 ? $poTotal : null,
-            'rejection_reason' => null,
-            'currency' => PurchaseOrderCurrency::normalize($mrf->currency),
-            'po_generation_error' => null,
-            'po_generation_failed_at' => null,
-        ]);
+        DB::transaction(function () use ($mrf, $taxFields, $workflowFields, $poNumber, $poUrl, $poTotal, $user): void {
+            $mrf->update($taxFields + $workflowFields + [
+                'po_number' => $poNumber,
+                'unsigned_po_url' => $poUrl,
+                'unsigned_po_share_url' => $poUrl,
+                'po_generated_at' => now(),
+                'po_draft_saved_at' => null,
+                'po_value' => $poTotal > 0 ? $poTotal : null,
+                'rejection_reason' => null,
+                'currency' => PurchaseOrderCurrency::normalize($mrf->currency),
+                'po_generation_error' => null,
+                'po_generation_failed_at' => null,
+            ]);
+
+            app(PoCreationAttestationService::class)->recordFirstCreation(
+                $mrf,
+                $poNumber,
+                $user,
+                'server_po_generation',
+                (bool) ($this->context['po_creation_attestation_eligible'] ?? false),
+            );
+        });
         $dbMs = (int) round((microtime(true) - $dbStarted) * 1000);
 
         $paymentScheduleService->lockOnPoGeneration($mrf, $poTotal);

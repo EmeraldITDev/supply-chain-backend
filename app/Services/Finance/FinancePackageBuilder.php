@@ -7,6 +7,7 @@ use App\Models\MRF;
 use App\Models\MRFApprovalHistory;
 use App\Models\PaymentMilestone;
 use App\Models\PaymentSchedule;
+use App\Models\PoCreationAttestation;
 use App\Models\ProcurementDocument;
 use App\Models\Vendor;
 use App\Services\PaymentScheduleService;
@@ -64,6 +65,7 @@ class FinancePackageBuilder
         $documentManifest = $this->buildDocumentManifest($mrf);
         $paymentTerms = $this->resolvePaymentTerms($mrf, $schedule);
         $paymentType = $this->paymentTypeMapper->map($paymentTerms, $schedule, $documentManifest);
+        $provenance = $this->buildProvenance($mrf);
 
         if ($schedule && $recalculateAmounts) {
             $this->paymentScheduleService->recalculateAmounts($schedule, $poTotal);
@@ -73,6 +75,7 @@ class FinancePackageBuilder
         return [
             'packageVersion' => $packageVersion ?? $this->nextPackageVersion($mrf),
             'deltaReason' => $deltaReason,
+            'provenance' => $provenance,
             'header' => $this->buildHeader($mrf, $vendor, $poTotal, $paymentTerms, $paymentType),
             'paymentSchedule' => $schedule ? $this->buildPaymentScheduleSection($schedule) : null,
             'paymentPlan' => $this->buildStructuredPaymentPlan($mrf, $schedule, $paymentTerms, $poTotal),
@@ -666,5 +669,42 @@ class FinancePackageBuilder
             ->where('event_type', 'package_push')
             ->where('status', FinanceSyncEvent::STATUS_SUCCESS)
             ->count() + 1;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildProvenance(MRF $mrf): array
+    {
+        $attestation = PoCreationAttestation::query()
+            ->where('mrf_id', $mrf->id)
+            ->first();
+
+        if (! $attestation) {
+            return [
+                'schema' => 'scm.po.provenance.v1',
+                'status' => 'unverified_historical_or_legacy',
+                'reason' => 'no_server_recorded_creation_attestation',
+                'scmTransactionId' => $mrf->scm_transaction_id,
+                'mrfId' => $mrf->mrf_id,
+                'formattedMrfId' => $mrf->formatted_id,
+                'poNumber' => $mrf->po_number,
+            ];
+        }
+
+        return [
+            'schema' => 'scm.po.provenance.v1',
+            'status' => 'scm_created_under_active_integration',
+            'procurementEventId' => $attestation->procurement_event_id,
+            'scmTransactionId' => $attestation->scm_transaction_id,
+            'mrfId' => $attestation->mrf_reference,
+            'formattedMrfId' => $attestation->formatted_mrf_id,
+            'poNumber' => $mrf->po_number,
+            'createdPoNumber' => $attestation->po_number,
+            'source' => $attestation->source,
+            'attestedAt' => $attestation->created_at?->toIso8601String(),
+            'integrationActivatedAt' => $attestation->integration_activated_at?->toIso8601String(),
+            'createdByUserId' => $attestation->created_by,
+        ];
     }
 }

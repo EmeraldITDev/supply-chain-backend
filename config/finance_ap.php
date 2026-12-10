@@ -5,6 +5,9 @@ return [
     // No feature flag — set once at go-live (FINANCE_AP_CUTOVER_DATE in .env).
     'cutover_date' => env('FINANCE_AP_CUTOVER_DATE'),
 
+    // Server-side PO creation evidence starts only at this explicit boundary.
+    'provenance_activation_at' => env('FINANCE_AP_PROVENANCE_ACTIVATED_AT'),
+
     'base_url' => rtrim((string) env('FINANCE_AP_BASE_URL', 'https://financeap-backend.onrender.com'), '/'),
 
     'webhook_secret' => env('FINANCE_AP_WEBHOOK_SECRET'),

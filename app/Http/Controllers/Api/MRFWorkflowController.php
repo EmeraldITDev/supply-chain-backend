@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use App\Services\PermissionService;
 use App\Services\PurchaseOrderPdfService;
 use App\Services\PaymentScheduleService;
+use App\Services\PoCreationAttestationService;
 use App\Services\PriceComparisonPoLineService;
 use App\Services\ProcurementDocumentService;
 use App\Services\QuotationAttachmentService;
@@ -1934,6 +1935,11 @@ class MRFWorkflowController extends Controller
                     'fast_track' => $fastTrack,
                     'is_regeneration' => $isRegeneration,
                     'has_rfq' => (bool) $rfq,
+                    'po_creation_attestation_eligible' => ! $isRegeneration
+                        && blank($mrf->po_number)
+                        && blank($mrf->po_generated_at)
+                        && blank($mrf->unsigned_po_url)
+                        && blank($mrf->signed_po_url),
                 ],
             )
                 ->afterResponse();
@@ -2064,8 +2070,21 @@ class MRFWorkflowController extends Controller
             $updateData['unsigned_po_share_url'] = $poUrl;
         }
 
-        $wasFirstPo = empty($mrf->po_generated_at);
-        $mrf->update($updateData);
+        $wasFirstPo = blank($mrf->po_generated_at)
+            && blank($mrf->po_number)
+            && blank($mrf->unsigned_po_url)
+            && blank($mrf->signed_po_url);
+        DB::transaction(function () use ($mrf, $updateData, $poNumber, $user, $wasFirstPo): void {
+            $mrf->update($updateData);
+
+            app(PoCreationAttestationService::class)->recordFirstCreation(
+                $mrf,
+                $poNumber,
+                $user,
+                'server_uploaded_po_creation',
+                $wasFirstPo,
+            );
+        });
 
         app(PaymentScheduleService::class)->lockOnPoGeneration($mrf, $poTotalForSchedule);
 
