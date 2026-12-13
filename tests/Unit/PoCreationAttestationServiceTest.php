@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\MRF;
 use App\Models\PoCreationAttestation;
 use App\Models\User;
+use App\Models\Vendor;
 use App\Services\Finance\FinancePackageBuilder;
 use App\Services\PoCreationAttestationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,6 +111,11 @@ class PoCreationAttestationServiceTest extends TestCase
     private function makeMrf(): MRF
     {
         $user = User::factory()->create();
+        $vendor = Vendor::create([
+            'name' => 'Provenance Test Vendor',
+            'status' => 'active',
+            'email' => 'provenance-vendor@example.test',
+        ]);
 
         return MRF::create([
             'mrf_id' => 'MRF-PROV-'.uniqid(),
@@ -121,6 +127,7 @@ class PoCreationAttestationServiceTest extends TestCase
             'estimated_cost' => 1000,
             'justification' => 'Test',
             'requester_id' => $user->id,
+            'selected_vendor_id' => $vendor->id,
             'requester_name' => $user->name,
             'department' => 'Procurement',
             'date' => now()->toDateString(),
