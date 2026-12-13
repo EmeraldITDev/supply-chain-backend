@@ -1,0 +1,58 @@
+name: SCM PO Provenance Tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ci/**"]
+    paths:
+      - 'app/Services/PoCreationAttestationService.php'
+      - 'app/Services/Finance/FinancePackageBuilder.php'
+      - 'app/Jobs/ProcessPurchaseOrderGenerationJob.php'
+      - 'app/Http/Controllers/Api/MRFWorkflowController.php'
+      - 'app/Models/PoCreationAttestation.php'
+      - 'database/migrations/**po_creation_attestations**'
+      - 'tests/Unit/PoCreationAttestationServiceTest.php'
+      - '.github/workflows/scm-provenance-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'true'
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUICKBOOKS_DRY_RUN: 'true'
+      QUICKBOOKS_WRITES_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare isolated environment
+        run: touch .env
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, sqlite3, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - run: composer install --prefer-dist --no-progress --no-interaction --dev
+      - run: php artisan migrate --force
+      - name: Run provenance and SCM regression tests
+        run: |
+          mkdir -p storage/test-results
+          php artisan test tests/Unit/PoCreationAttestationServiceTest.php tests/Unit/FinancePackageBuilderTest.php \
+            --display-warnings --fail-on-warning --fail-on-risky \
+            --log-junit=storage/test-results/scm-provenance.xml
+      - name: Upload PHPUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scm-provenance-results-${{ github.run_id }}
+          path: storage/test-results/scm-provenance.xml
