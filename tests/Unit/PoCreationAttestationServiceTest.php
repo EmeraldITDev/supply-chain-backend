@@ -112,6 +112,7 @@ class PoCreationAttestationServiceTest extends TestCase
     {
         $user = User::factory()->create();
         $vendor = Vendor::create([
+            'vendor_id' => 'PROV-'.uniqid(),
             'name' => 'Provenance Test Vendor',
             'status' => 'active',
             'email' => 'provenance-vendor@example.test',
