@@ -3,6 +3,7 @@
 namespace Tests\Feature\Rfq;
 
 use App\Models\RFQ;
+use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -13,13 +14,20 @@ class RfqLifecycleTest extends TestCase
     use BuildsRfqs;
     use RefreshDatabase;
 
-    public function test_only_designated_creator_can_create(): void
+    public function test_only_designated_creators_and_procurement_can_create(): void
     {
         Sanctum::actingAs($this->creator(['designated_requisition_creator' => false]));
         $this->postJson('/api/rfq-requests', $this->rfqPayload())->assertForbidden();
 
-        Sanctum::actingAs($this->pm());
-        $this->postJson('/api/rfq-requests', $this->rfqPayload())->assertForbidden();
+        foreach (['executive', 'finance'] as $role) {
+            Sanctum::actingAs(User::factory()->create(['supply_chain_role' => $role]));
+            $this->postJson('/api/rfq-requests', $this->rfqPayload())->assertForbidden();
+        }
+
+        foreach ([$this->pm(), $this->scd(), User::factory()->create(['supply_chain_role' => 'procurement_officer'])] as $procurement) {
+            Sanctum::actingAs($procurement);
+            $this->postJson('/api/rfq-requests', $this->rfqPayload())->assertCreated();
+        }
 
         $creator = $this->creator();
         Sanctum::actingAs($creator);

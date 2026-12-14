@@ -17,6 +17,7 @@ use App\Services\Rfq\RfqWorkflowException;
 use App\Services\RfqAttachmentService;
 use App\Support\ContractTypeHelper;
 use App\Support\PurchaseOrderCurrency;
+use App\Support\RfqDocumentDefaults;
 use App\Support\RfqRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,12 @@ class RfqRequestController extends Controller
                 'lineTypes' => [
                     ['value' => 'material', 'label' => 'Material'],
                     ['value' => 'service', 'label' => 'Service'],
+                ],
+                'incoterms' => RfqDocumentDefaults::incotermOptions(),
+                'defaultTermsAndConditions' => RfqDocumentDefaults::termsText(),
+                'limits' => [
+                    'customFields' => RfqDocumentDefaults::MAX_CUSTOM_FIELDS,
+                    'lineCustomColumns' => RfqDocumentDefaults::MAX_LINE_CUSTOM_COLUMNS,
                 ],
                 'access' => [
                     'canCreate' => RfqRoles::canCreate($user),
@@ -504,6 +511,14 @@ class RfqRequestController extends Controller
             'deliveryTerms' => 'nullable|string|max:5000',
             'termsAndConditions' => 'nullable|string|max:10000',
             'notes' => 'nullable|string|max:5000',
+            'incoterm' => ['nullable', 'string', Rule::in(array_keys(RfqDocumentDefaults::INCOTERMS))],
+            'quoteValidityDays' => 'nullable|integer|min:1|max:365',
+            'requesterPhone' => 'nullable|string|max:50',
+            'customFields' => 'nullable|array|max:'.RfqDocumentDefaults::MAX_CUSTOM_FIELDS,
+            'customFields.*.label' => 'required|string|max:100',
+            'customFields.*.value' => 'nullable|string|max:2000',
+            'lineCustomColumns' => 'nullable|array|max:'.RfqDocumentDefaults::MAX_LINE_CUSTOM_COLUMNS,
+            'lineCustomColumns.*' => 'required|string|max:60|distinct:ignore_case',
             'lines' => 'required|array|min:1|max:200',
             'lines.*.id' => 'nullable|integer',
             'lines.*.lineType' => 'required|in:material,service',
@@ -514,7 +529,12 @@ class RfqRequestController extends Controller
             'lines.*.unit' => 'required|string|max:50',
             'lines.*.specifications' => 'nullable|string|max:5000',
             'lines.*.currency' => ['required', 'string', Rule::in(PurchaseOrderCurrency::SUPPORTED)],
+            'lines.*.partNumber' => 'nullable|string|max:100',
+            'lines.*.customValues' => 'nullable|array',
+            'lines.*.customValues.*' => 'nullable|string|max:1000',
         ], [
+            'customFields.*.label.required' => 'Each custom field needs a label.',
+            'lineCustomColumns.*.distinct' => 'Custom column names must be unique.',
             'quotationDeadline.after' => 'The quotation deadline must be in the future.',
             'lines.required' => 'Add at least one line item.',
             'lines.min' => 'Add at least one line item.',

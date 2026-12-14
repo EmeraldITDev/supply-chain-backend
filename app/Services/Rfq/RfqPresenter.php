@@ -56,6 +56,29 @@ class RfqPresenter
     }
 
     /**
+     * RFQ document fields from the Emerald template (shared by workspace and vendor views).
+     *
+     * @return array<string, mixed>
+     */
+    public function documentFields(RFQ $rfq): array
+    {
+        $rfq->loadMissing('creator:id,name,email,department');
+
+        return [
+            'incoterm' => $rfq->incoterm,
+            'quoteValidityDays' => $rfq->quote_validity_days,
+            'requester' => [
+                'name' => $rfq->creator?->name,
+                'email' => $rfq->creator?->email,
+                'phone' => $rfq->requester_phone,
+            ],
+            'requesterPhone' => $rfq->requester_phone,
+            'customFields' => array_values($rfq->custom_fields ?? []),
+            'lineCustomColumns' => array_values($rfq->line_custom_columns ?? []),
+        ];
+    }
+
+    /**
      * Full consolidated-workspace payload.
      *
      * @return array<string, mixed>
@@ -81,6 +104,7 @@ class RfqPresenter
 
         return [
             ...$this->summary($rfq),
+            ...$this->documentFields($rfq),
             'description' => $rfq->description,
             'paymentTerms' => $rfq->payment_terms,
             'deliveryTerms' => $rfq->delivery_terms,
@@ -149,6 +173,8 @@ class RfqPresenter
                 'unit' => $item->unit,
                 'specifications' => $item->specifications,
                 'currency' => $item->currency,
+                'partNumber' => $item->part_number,
+                'customValues' => (object) ($item->custom_values ?? []),
             ])->values()->all();
 
         $open = $rfq->workflow_state === RFQ::STATE_ISSUED && ! $rfq->deadlinePassed();
@@ -166,6 +192,8 @@ class RfqPresenter
             'deadlinePassed' => $rfq->deadlinePassed(),
             'canQuote' => $open,
             'canDecline' => $open && $quotation === null && empty($pivot?->declined_at),
+            ...$this->documentFields($rfq),
+            'issuedAt' => $rfq->issued_at?->toIso8601String(),
             'paymentTerms' => $rfq->payment_terms,
             'deliveryTerms' => $rfq->delivery_terms,
             'termsAndConditions' => $rfq->terms_and_conditions,
@@ -214,6 +242,8 @@ class RfqPresenter
             'unit' => $item->unit,
             'specifications' => $item->specifications,
             'currency' => $item->currency,
+            'partNumber' => $item->part_number,
+            'customValues' => (object) ($item->custom_values ?? []),
             'awardStatus' => $item->award_status,
             'noAwardReason' => $item->no_award_reason,
             'vendors' => $item->relationLoaded('assignedVendors')
@@ -372,6 +402,9 @@ class RfqPresenter
             'canCancel' => ($isCreator && in_array($state, [RFQ::STATE_DRAFT, RFQ::STATE_REJECTED, RFQ::STATE_PENDING_REVIEW], true))
                 || ($isReviewer && in_array($state, [RFQ::STATE_PENDING_REVIEW, RFQ::STATE_APPROVED, RFQ::STATE_ISSUED, RFQ::STATE_AWARD_PENDING_APPROVAL], true)),
             'canReview' => $isReviewer && $state === RFQ::STATE_PENDING_REVIEW,
+            'canAssignVendors' => $isReviewer && in_array($state, [RFQ::STATE_PENDING_REVIEW, RFQ::STATE_APPROVED], true),
+            // A reviewer's own RFQ is approved on submit (no separate review).
+            'submitApproves' => $isCreator && $isReviewer,
             'canIssue' => $isReviewer && $state === RFQ::STATE_APPROVED,
             'canManageDispatch' => $isReviewer && $state === RFQ::STATE_ISSUED,
             'canRecordOffline' => $isReviewer && $state === RFQ::STATE_ISSUED,

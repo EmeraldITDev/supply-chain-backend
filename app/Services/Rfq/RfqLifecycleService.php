@@ -36,7 +36,7 @@ class RfqLifecycleService
     public function create(User $user, array $data): RFQ
     {
         if (! RfqRoles::canCreate($user)) {
-            throw RfqWorkflowException::forbidden('Only your department\'s designated requisition creator can create RFQs.');
+            throw RfqWorkflowException::forbidden('Only designated requisition creators and procurement can create RFQs.');
         }
 
         return DB::transaction(function () use ($user, $data) {
@@ -98,7 +98,11 @@ class RfqLifecycleService
             throw RfqWorkflowException::validation('Add at least one line item before submitting.');
         }
 
-        DB::transaction(function () use ($rfq, $user) {
+        // A PM / SCD (or admin) raising their own RFQ skips review: it is approved on
+        // submit, and they assign vendors before emailing them.
+        $selfApproved = RfqRoles::isReviewer($user);
+
+        DB::transaction(function () use ($rfq, $user, $selfApproved) {
             $isResubmit = $rfq->workflow_state === RFQ::STATE_REJECTED;
 
             $rfq->update([
@@ -111,12 +115,30 @@ class RfqLifecycleService
             ]);
 
             $this->writeRevision($rfq->fresh(['items']), RfqRevision::ACTION_SUBMITTED, $user);
+
+            if ($selfApproved) {
+                $rfq->update([
+                    'workflow_state' => RFQ::STATE_APPROVED,
+                    'reviewed_by' => $user->id,
+                    'reviewed_at' => now(),
+                    'approved_by' => $user->id,
+                    'approved_at' => now(),
+                ]);
+                $this->writeRevision($rfq->fresh(['items']), RfqRevision::ACTION_APPROVED, $user, 'Raised by procurement; review not required.');
+                $this->activity($rfq, $user, 'rfq_approved', 'RFQ raised and approved by procurement');
+                $this->audit->record('rfq_approved', 'RFQ', $rfq->rfq_id, $user, 'Raised by a reviewer; approved on submit', ['version' => $rfq->version]);
+
+                return;
+            }
+
             $this->activity($rfq, $user, 'rfq_submitted', $isResubmit ? 'RFQ resubmitted for review' : 'RFQ submitted for review');
             $this->audit->record('rfq_submitted', 'RFQ', $rfq->rfq_id, $user, 'Submitted for review', ['version' => $rfq->version]);
         });
 
         $rfq->refresh();
-        $this->notifier->submitted($rfq);
+        if (! $selfApproved) {
+            $this->notifier->submitted($rfq);
+        }
 
         return $rfq;
     }
@@ -156,7 +178,7 @@ class RfqLifecycleService
     }
 
     /**
-     * Replace vendor assignments for the given lines (review stage only).
+     * Replace vendor assignments for the given lines (during review, or after approval until the RFQ is emailed).
      *
      * @param  list<array{rfq_item_id: int, vendor_ids: list<string|int>}>  $lines
      */
@@ -165,8 +187,8 @@ class RfqLifecycleService
         $this->assertMultiLine($rfq);
         $this->assertReviewer($user);
 
-        if ($rfq->workflow_state !== RFQ::STATE_PENDING_REVIEW) {
-            throw RfqWorkflowException::invalidState('Vendors can only be assigned while the RFQ is pending review.');
+        if (! in_array($rfq->workflow_state, [RFQ::STATE_PENDING_REVIEW, RFQ::STATE_APPROVED], true)) {
+            throw RfqWorkflowException::invalidState('Vendors can only be assigned before the RFQ is emailed. Use "Add vendor" after that.');
         }
 
         $itemIds = $rfq->items()->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -268,12 +290,7 @@ class RfqLifecycleService
             throw RfqWorkflowException::invalidState('Only RFQs pending review can be approved.');
         }
 
-        $rfq->load('items.vendorAssignments');
-        $missing = $rfq->items->filter(fn (RFQItem $item) => $item->vendorAssignments->isEmpty());
-        if ($missing->isNotEmpty()) {
-            $names = $missing->pluck('item_name')->implode(', ');
-            throw RfqWorkflowException::validation("Assign at least one vendor to every line item before approving. Missing: {$names}");
-        }
+        $this->assertEveryLineHasVendor($rfq, 'approving');
 
         DB::transaction(function () use ($rfq, $user) {
             $rfq->update([
@@ -363,6 +380,11 @@ class RfqLifecycleService
             'deliveryTerms' => $rfq->delivery_terms,
             'termsAndConditions' => $rfq->terms_and_conditions,
             'notes' => $rfq->notes,
+            'incoterm' => $rfq->incoterm,
+            'quoteValidityDays' => $rfq->quote_validity_days,
+            'requesterPhone' => $rfq->requester_phone,
+            'customFields' => $rfq->custom_fields ?? [],
+            'lineCustomColumns' => $rfq->line_custom_columns ?? [],
             'lines' => $rfq->items->map(fn (RFQItem $item) => [
                 'id' => $item->id,
                 'lineNo' => $item->line_no,
@@ -374,6 +396,8 @@ class RfqLifecycleService
                 'unit' => $item->unit,
                 'specifications' => $item->specifications,
                 'currency' => $item->currency,
+                'partNumber' => $item->part_number,
+                'customValues' => $item->custom_values ?? [],
             ])->values()->all(),
         ];
     }
@@ -402,7 +426,75 @@ class RfqLifecycleService
             'terms_and_conditions' => $data['termsAndConditions'] ?? null,
             'notes' => $data['notes'] ?? null,
             'additional_notes' => $data['notes'] ?? null,
+            'incoterm' => $this->nullableString($data['incoterm'] ?? null),
+            'quote_validity_days' => isset($data['quoteValidityDays']) && $data['quoteValidityDays'] !== '' ? (int) $data['quoteValidityDays'] : null,
+            'requester_phone' => $this->nullableString($data['requesterPhone'] ?? null),
+            'custom_fields' => $this->normalizeCustomFields($data['customFields'] ?? []),
+            'line_custom_columns' => $this->normalizeColumns($data['lineCustomColumns'] ?? []),
         ];
+    }
+
+    /**
+     * @return list<array{label: string, value: string}>|null
+     */
+    private function normalizeCustomFields(mixed $fields): ?array
+    {
+        $out = [];
+        foreach (is_array($fields) ? $fields : [] as $field) {
+            $label = trim((string) ($field['label'] ?? ''));
+            if ($label === '') {
+                continue;
+            }
+            $out[] = ['label' => $label, 'value' => trim((string) ($field['value'] ?? ''))];
+        }
+
+        return $out === [] ? null : $out;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function normalizeColumns(mixed $columns): ?array
+    {
+        $out = [];
+        foreach (is_array($columns) ? $columns : [] as $column) {
+            $column = trim((string) $column);
+            if ($column !== '' && ! in_array(mb_strtolower($column), array_map('mb_strtolower', $out), true)) {
+                $out[] = $column;
+            }
+        }
+
+        return $out === [] ? null : $out;
+    }
+
+    /**
+     * Keep only values for the RFQ's declared line columns.
+     *
+     * @param  list<string>|null  $columns
+     * @return array<string, string>|null
+     */
+    private function normalizeLineValues(mixed $values, ?array $columns): ?array
+    {
+        if (! $columns || ! is_array($values)) {
+            return null;
+        }
+
+        $out = [];
+        foreach ($columns as $column) {
+            $value = trim((string) ($values[$column] ?? ''));
+            if ($value !== '') {
+                $out[$column] = $value;
+            }
+        }
+
+        return $out === [] ? null : $out;
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        $value = trim((string) ($value ?? ''));
+
+        return $value === '' ? null : $value;
     }
 
     /**
@@ -412,6 +504,7 @@ class RfqLifecycleService
      */
     private function syncLines(RFQ $rfq, array $lines): void
     {
+        $columns = $rfq->line_custom_columns;
         $keep = [];
         foreach (array_values($lines) as $index => $line) {
             $attributes = [
@@ -424,6 +517,8 @@ class RfqLifecycleService
                 'unit' => trim((string) $line['unit']),
                 'specifications' => $line['specifications'] ?? null,
                 'currency' => strtoupper((string) ($line['currency'] ?? 'NGN')),
+                'part_number' => $this->nullableString($line['partNumber'] ?? null),
+                'custom_values' => $this->normalizeLineValues($line['customValues'] ?? null, $columns),
             ];
 
             $existing = isset($line['id'])
@@ -494,6 +589,19 @@ class RfqLifecycleService
             ]);
         } catch (\Throwable $e) {
             Log::warning('Failed to log RFQ activity', ['type' => $type, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Every line needs at least one vendor before the RFQ can be approved or emailed.
+     */
+    public function assertEveryLineHasVendor(RFQ $rfq, string $action): void
+    {
+        $rfq->load('items.vendorAssignments');
+        $missing = $rfq->items->filter(fn (RFQItem $item) => $item->vendorAssignments->isEmpty());
+        if ($missing->isNotEmpty()) {
+            $names = $missing->pluck('item_name')->implode(', ');
+            throw RfqWorkflowException::validation("Assign at least one vendor to every line item before {$action}. Missing: {$names}");
         }
     }
 

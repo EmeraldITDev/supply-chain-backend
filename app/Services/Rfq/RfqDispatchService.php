@@ -55,6 +55,8 @@ class RfqDispatchService
             throw RfqWorkflowException::invalidState('Only approved RFQs can be sent to vendors.');
         }
 
+        $this->lifecycle->assertEveryLineHasVendor($rfq, 'emailing vendors');
+
         if ($newDeadline !== null) {
             if ($newDeadline->isPast()) {
                 throw RfqWorkflowException::validation('The new deadline must be in the future.', ['deadline' => ['The new deadline must be in the future.']]);

@@ -8,7 +8,8 @@ use App\Models\User;
 /**
  * Access rules for the multi-line RFQ module.
  *
- * - Creator: the department's designated requisition creator (User Management).
+ * - Creator: the department's designated requisition creator (User Management), procurement
+ *   (PM, SCD, procurement officers) and admins. A reviewer's own RFQ is approved on submit.
  * - Reviewer: Procurement Manager or Supply Chain Director (either can approve); admins may act as either.
  * - Award approval: a PM award needs SCD approval; an SCD (or admin) award is final.
  */
@@ -17,9 +18,21 @@ final class RfqRoles
     /** Read-only visibility for leadership. */
     private const READ_ONLY_ROLES = ['executive', 'chairman'];
 
+    /** Procurement roles that raise RFQs in addition to designated creators (reviewers are added below). */
+    private const PROCUREMENT_CREATOR_ROLES = ['procurement_officer'];
+
+    /**
+     * Designated requisition creators, plus procurement (PM, SCD, procurement officers) and admins.
+     */
     public static function canCreate(?User $user): bool
     {
-        return $user !== null && ($user->designated_requisition_creator ?? false) === true;
+        if ($user === null) {
+            return false;
+        }
+
+        return ($user->designated_requisition_creator ?? false) === true
+            || self::isReviewer($user)
+            || UserRoleNormalizer::hasSupplyChainRole($user, self::PROCUREMENT_CREATOR_ROLES);
     }
 
     public static function isReviewer(?User $user): bool

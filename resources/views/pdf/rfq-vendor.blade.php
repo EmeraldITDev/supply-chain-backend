@@ -4,134 +4,176 @@
     <meta charset="utf-8">
     <title>Request for Quotation {{ $rfqNumber }}</title>
     <style>
-        @page { margin: 28px 32px; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 10px; color: #1f2937; }
-        .header { border-bottom: 2px solid #047857; padding-bottom: 10px; margin-bottom: 14px; }
-        .header table { width: 100%; }
-        .company { font-size: 14px; font-weight: bold; color: #047857; }
-        .doc-title { font-size: 16px; font-weight: bold; margin-top: 4px; }
-        .muted { color: #6b7280; }
-        .meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-        .meta td { padding: 4px 6px; vertical-align: top; }
-        .meta td.label { width: 22%; color: #6b7280; }
-        .deadline { background: #fef3c7; border-left: 3px solid #f59e0b; padding: 8px 10px; margin-bottom: 14px; font-size: 11px; }
-        table.lines { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-        table.lines th { background: #ecfdf5; color: #065f46; text-align: left; padding: 6px; border: 1px solid #d1d5db; font-size: 9px; }
-        table.lines td { padding: 6px; border: 1px solid #d1d5db; vertical-align: top; }
-        table.lines td.num { text-align: right; }
-        .price-cell { width: 70px; }
-        h3 { font-size: 11px; margin: 12px 0 4px; color: #065f46; }
-        .block { white-space: pre-wrap; margin-bottom: 8px; }
-        .respond { border: 1px solid #d1d5db; padding: 8px 10px; margin-top: 12px; }
-        .footer { margin-top: 18px; font-size: 8px; color: #9ca3af; text-align: center; }
+        @page { margin: 26px 30px; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9.5px; color: #111827; }
+        .frame { border: 2px solid #111827; padding: 14px 16px; }
+        table { border-collapse: collapse; }
+        .w100 { width: 100%; }
+        .company-name { font-family: 'DejaVu Serif', serif; font-size: 15px; font-weight: bold; }
+        .muted { color: #4b5563; }
+        .requester-phone { color: #0b4f63; font-weight: bold; }
+        .banner { background: #0b4f63; color: #ffffff; text-align: center; font-family: 'DejaVu Serif', serif;
+                  font-size: 14px; font-weight: bold; padding: 8px 6px; letter-spacing: 1px; line-height: 1.5; }
+        .boxed td { border: 1px solid #111827; padding: 3px 6px; }
+        .boxed td.k { width: 46%; }
+        .boxed td.v { text-align: center; }
+        .facts td { padding: 2px 6px; }
+        .facts td.k { color: #111827; }
+        table.lines { width: 100%; margin-top: 14px; }
+        table.lines th { border: 1px solid #111827; padding: 5px 4px; font-size: 9px; text-align: center; background: #f3f4f6; }
+        table.lines td { border: 1px solid #111827; padding: 5px 4px; vertical-align: middle; text-align: center; }
+        table.lines td.long { text-align: center; font-size: 9px; line-height: 1.35; }
+        h3 { font-size: 11px; margin: 14px 0 4px; }
+        ol.terms { margin: 0; padding-left: 16px; }
+        ol.terms li { margin-bottom: 2px; }
+        .block { white-space: pre-wrap; margin-bottom: 6px; }
+        .respond { border: 1px solid #9ca3af; padding: 6px 8px; margin-top: 12px; }
+        .signature { margin-top: 30px; text-align: right; }
+        .signature .line { display: inline-block; width: 220px; border-top: 1px dotted #111827; text-align: center; padding-top: 3px; font-weight: bold; }
     </style>
 </head>
 <body>
-<div class="header">
-    <table>
+<div class="frame">
+
+    {{-- Header: company + requester (left), logo (right) --}}
+    <table class="w100">
         <tr>
-            <td>
-                <div class="company">Emerald Industrial CFZE</div>
-                <div class="doc-title">Request for Quotation</div>
-                <div class="muted">{{ $rfqNumber }} &middot; Issued {{ $issuedDate }}</div>
+            <td style="vertical-align: top;">
+                <div class="company-name">{{ $company['name'] }}</div>
+                <div>{{ $company['address'] }}</div>
+                <div>{{ $company['website'] }}</div>
+                @if($requesterName)
+                    <div>Requester; {{ $requesterName }}@if($requesterEmail) ({{ $requesterEmail }})@endif</div>
+                @endif
+                @if($requesterPhone)
+                    <div class="requester-phone">{{ $requesterPhone }}</div>
+                @endif
             </td>
-            <td style="text-align:right;">
+            <td style="vertical-align: top; text-align: right; width: 34%;">
                 @if($logo)
-                    <img src="{{ $logo }}" alt="Emerald" style="height:48px;">
+                    <img src="{{ $logo }}" alt="{{ $company['name'] }}" style="height: 52px;">
                 @endif
             </td>
         </tr>
     </table>
-</div>
 
-<table class="meta">
-    <tr>
-        <td class="label">To</td>
-        <td><strong>{{ $vendorName }}</strong>@if($vendorEmail)<br><span class="muted">{{ $vendorEmail }}</span>@endif</td>
-        <td class="label">RFQ title</td>
-        <td>{{ $title }}</td>
-    </tr>
-    <tr>
-        <td class="label">Requesting department</td>
-        <td>{{ $department ?: '—' }}</td>
-        <td class="label">Contact</td>
-        <td>{{ $contactName }}@if($contactEmail)<br><span class="muted">{{ $contactEmail }}</span>@endif</td>
-    </tr>
-</table>
-
-<div class="deadline">
-    <strong>Quotation deadline:</strong> {{ $deadline }}
-</div>
-
-@if($description)
-    <h3>Description</h3>
-    <div class="block">{{ $description }}</div>
-@endif
-
-<h3>Items requested ({{ count($lines) }})</h3>
-<table class="lines">
-    <thead>
-    <tr>
-        <th style="width:22px;">#</th>
-        <th>Item</th>
-        <th style="width:52px;">Type</th>
-        <th style="width:42px;">Qty</th>
-        <th style="width:40px;">Unit</th>
-        <th style="width:42px;">Currency</th>
-        <th class="price-cell">Unit price</th>
-        <th style="width:38px;">VAT %</th>
-        <th style="width:48px;">Lead time (days)</th>
-    </tr>
-    </thead>
-    <tbody>
-    @foreach($lines as $i => $line)
+    <table class="w100" style="margin-top: 14px;">
         <tr>
-            <td>{{ $i + 1 }}</td>
-            <td>
-                <strong>{{ $line['itemName'] }}</strong>
-                <div class="muted">{{ $line['category'] }}</div>
-                @if(!empty($line['description']))<div>{{ $line['description'] }}</div>@endif
-                @if(!empty($line['specifications']))<div class="muted">Specs: {{ $line['specifications'] }}</div>@endif
-            </td>
-            <td>{{ ucfirst($line['lineType'] ?? '') }}</td>
-            <td class="num">{{ $line['quantity'] }}</td>
-            <td>{{ $line['unit'] }}</td>
-            <td>{{ $line['currency'] }}</td>
-            <td></td>
-            <td></td>
-            <td></td>
+            <td style="width: 58%;"></td>
+            <td><div class="banner">REQUEST FOR<br>QUOTATION (RFQ)</div></td>
         </tr>
-    @endforeach
-    </tbody>
-</table>
-<div class="muted">Please quote in the currency shown for each item. Prices for items you cannot supply may be left blank.</div>
+    </table>
 
-@if($paymentTerms)
-    <h3>Payment terms</h3>
-    <div class="block">{{ $paymentTerms }}</div>
-@endif
-@if($deliveryTerms)
-    <h3>Delivery terms</h3>
-    <div class="block">{{ $deliveryTerms }}</div>
-@endif
-@if($terms)
-    <h3>Terms and conditions</h3>
-    <div class="block">{{ $terms }}</div>
-@endif
-@if($notes)
-    <h3>Notes</h3>
-    <div class="block">{{ $notes }}</div>
-@endif
+    {{-- Incoterm / validity / custom fields (left); dates and RFQ number (right) --}}
+    <table class="w100" style="margin-top: 14px;">
+        <tr>
+            <td style="vertical-align: top; width: 48%;">
+                <table class="boxed w100">
+                    <tr><td class="k">INCOTERM</td><td class="v">{{ $incoterm ?: '—' }}</td></tr>
+                    <tr><td class="k">Quote Validity</td><td class="v">{{ $quoteValidity ?: '—' }}</td></tr>
+                    @foreach($customFields as $field)
+                        <tr><td class="k">{{ $field['label'] }}</td><td class="v">{{ $field['value'] !== '' ? $field['value'] : '—' }}</td></tr>
+                    @endforeach
+                </table>
+            </td>
+            <td style="width: 6%;"></td>
+            <td style="vertical-align: top;">
+                <table class="facts w100">
+                    <tr><td class="k">RFQ Issuance Date</td><td>{{ $issuedDate }}</td></tr>
+                    <tr><td class="k">RFQ Closing Date</td><td>{{ $closingDate }}</td></tr>
+                    <tr><td class="k">RFQ NO</td><td>{{ $rfqNumber }}</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
 
-<div class="respond">
-    <strong>How to respond</strong><br>
-    @if($isUnregistered)
-        Reply to {{ $contactEmail ?: 'the contact above' }} with your priced quotation (unit price, VAT %, lead time and quotation validity) before the deadline.
-    @else
-        Log in to the Emerald vendor portal ({{ $portalUrl }}), open RFQ {{ $rfqNumber }} and submit your quotation before the deadline.
+    <table class="w100" style="margin-top: 12px;">
+        <tr>
+            <td><strong>To:</strong> {{ $vendorName }}@if($vendorEmail) <span class="muted">({{ $vendorEmail }})</span>@endif</td>
+            <td style="text-align: right;"><strong>Subject:</strong> {{ $title }}</td>
+        </tr>
+        <tr>
+            <td colspan="2" style="padding-top: 3px;"><strong>Quotation deadline:</strong> {{ $deadline }}</td>
+        </tr>
+    </table>
+
+    @if($description)
+        <div class="block" style="margin-top: 6px;">{{ $description }}</div>
     @endif
-</div>
 
-<div class="footer">Generated by the Emerald Supply Chain portal &middot; {{ $rfqNumber }}</div>
+    {{-- Items: only this vendor's lines --}}
+    <table class="lines">
+        <thead>
+        <tr>
+            <th style="width: 34px;">PR Item No</th>
+            <th style="width: 70px;">Item Ref/Part No.</th>
+            <th style="width: 82px;">Short Text</th>
+            <th style="width: 34px;">UOM</th>
+            <th>Long Text / Description</th>
+            @foreach($lineColumns as $column)
+                <th style="width: 60px;">{{ $column }}</th>
+            @endforeach
+            <th style="width: 40px;">Currency</th>
+            <th style="width: 40px;">PR Quantity</th>
+        </tr>
+        </thead>
+        <tbody>
+        @foreach($lines as $i => $line)
+            <tr>
+                <td>{{ $i + 1 }}</td>
+                <td>{{ $line['partNumber'] ?: '—' }}</td>
+                <td>{{ $line['itemName'] }}</td>
+                <td>{{ $line['unit'] }}</td>
+                <td class="long">
+                    @if(!empty($line['description'])){{ $line['description'] }}@endif
+                    @if(!empty($line['description']) && !empty($line['specifications']))<br>@endif
+                    @if(!empty($line['specifications'])){{ $line['specifications'] }}@endif
+                    @if(empty($line['description']) && empty($line['specifications']))—@endif
+                </td>
+                @foreach($lineColumns as $column)
+                    <td>{{ $line['customValues'][$column] ?? '—' }}</td>
+                @endforeach
+                <td>{{ $line['currency'] }}</td>
+                <td>{{ $line['quantity'] }}</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
+    <div class="muted" style="margin-top: 4px;">Quote each item in the currency shown. Items you cannot supply may be left unquoted.</div>
+
+    @if($paymentTerms)
+        <h3>Payment Terms</h3>
+        <div class="block">{{ $paymentTerms }}</div>
+    @endif
+    @if($deliveryTerms)
+        <h3>Delivery Terms</h3>
+        <div class="block">{{ $deliveryTerms }}</div>
+    @endif
+
+    @if(count($termsList))
+        <h3>RFQ Terms and Conditions</h3>
+        <ol class="terms">
+            @foreach($termsList as $term)
+                <li>{{ $term }}</li>
+            @endforeach
+        </ol>
+    @endif
+
+    @if($notes)
+        <h3>Notes</h3>
+        <div class="block">{{ $notes }}</div>
+    @endif
+
+    <div class="respond">
+        <strong>How to respond</strong><br>
+        @if($isUnregistered)
+            Reply to {{ $contactEmail ?: ($requesterEmail ?: 'the requester above') }} with your priced quotation (unit price, VAT %, lead time and quotation validity) before the closing date.
+        @else
+            Log in to the Emerald vendor portal ({{ $portalUrl }}), open RFQ {{ $rfqNumber }} and submit your quotation before the closing date.
+        @endif
+    </div>
+
+    <div class="signature"><span class="line">Signature</span></div>
+</div>
 </body>
 </html>

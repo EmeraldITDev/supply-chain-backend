@@ -27,11 +27,14 @@ class RFQItem extends Model
         'currency',
         'award_status',
         'no_award_reason',
+        'part_number',
+        'custom_values',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
         'line_no' => 'integer',
+        'custom_values' => 'array',
     ];
 
     public const TYPE_MATERIAL = 'material';
