@@ -15,6 +15,13 @@ class PoCreationAttestationServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['finance_ap.vendor_sync_enabled' => false]);
+    }
+
     public function test_first_server_po_creation_gets_one_stable_attestation(): void
     {
         config([
@@ -36,6 +43,95 @@ class PoCreationAttestationServiceTest extends TestCase
         $this->assertSame($first->id, $retry?->id);
         $this->assertSame('PO-NEW-001', $retry?->po_number);
         $this->assertSame(1, PoCreationAttestation::query()->where('mrf_id', $mrf->id)->count());
+    }
+
+    public function test_first_valid_uploaded_po_creation_gets_an_attestation(): void
+    {
+        config([
+            'finance_ap.enabled' => true,
+            'finance_ap.base_url' => 'https://finance-ap.test',
+            'finance_ap.api_key' => 'test-key',
+            'finance_ap.cutover_date' => '2026-01-01',
+            'finance_ap.provenance_activation_at' => '2026-01-01T00:00:00Z',
+        ]);
+
+        $mrf = $this->makeMrf();
+        $attestation = app(PoCreationAttestationService::class)->recordFirstCreation(
+            $mrf,
+            'PO-UPLOADED-001',
+            null,
+            'server_uploaded_po_creation',
+            true,
+        );
+
+        $this->assertNotNull($attestation);
+        $this->assertSame('server_uploaded_po_creation', $attestation->source);
+        $this->assertDatabaseHas('po_creation_attestations', [
+            'mrf_id' => $mrf->id,
+            'po_number' => 'PO-UPLOADED-001',
+        ]);
+    }
+
+    public function test_failed_po_creation_does_not_get_an_attestation(): void
+    {
+        config([
+            'finance_ap.enabled' => true,
+            'finance_ap.base_url' => 'https://finance-ap.test',
+            'finance_ap.api_key' => 'test-key',
+            'finance_ap.cutover_date' => '2026-01-01',
+            'finance_ap.provenance_activation_at' => '2026-01-01T00:00:00Z',
+        ]);
+
+        $mrf = $this->makeMrf();
+        $service = app(PoCreationAttestationService::class);
+
+        $this->assertNull($service->recordFirstCreation(
+            $mrf,
+            'PO-FAILED-001',
+            null,
+            'server_po_generation',
+            false,
+        ));
+        $this->assertDatabaseMissing('po_creation_attestations', ['mrf_id' => $mrf->id]);
+    }
+
+    public function test_pre_activation_po_creation_does_not_get_an_attestation(): void
+    {
+        config([
+            'finance_ap.enabled' => true,
+            'finance_ap.base_url' => 'https://finance-ap.test',
+            'finance_ap.api_key' => 'test-key',
+            'finance_ap.cutover_date' => '2026-01-01',
+            'finance_ap.provenance_activation_at' => '2099-01-01T00:00:00Z',
+        ]);
+
+        $mrf = $this->makeMrf();
+        $service = app(PoCreationAttestationService::class);
+
+        $this->assertNull($service->recordFirstCreation($mrf, 'PO-PRE-ACTIVATION', null, 'server_po_generation', true));
+        $this->assertDatabaseMissing('po_creation_attestations', ['mrf_id' => $mrf->id]);
+    }
+
+    public function test_unset_activation_boundary_remains_fail_closed(): void
+    {
+        config([
+            'finance_ap.enabled' => true,
+            'finance_ap.base_url' => 'https://finance-ap.test',
+            'finance_ap.api_key' => 'test-key',
+            'finance_ap.cutover_date' => '2026-01-01',
+            'finance_ap.provenance_activation_at' => null,
+        ]);
+
+        $mrf = $this->makeMrf();
+
+        $this->assertNull(app(PoCreationAttestationService::class)->recordFirstCreation(
+            $mrf,
+            'PO-NO-ACTIVATION',
+            null,
+            'server_po_generation',
+            true,
+        ));
+        $this->assertDatabaseMissing('po_creation_attestations', ['mrf_id' => $mrf->id]);
     }
 
     public function test_historical_or_backfill_paths_do_not_create_attestation(): void
