@@ -395,6 +395,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/mrfs', [MRFController::class, 'index']);
     Route::get('/mrfs/{id}', [MRFController::class, 'show']);
     Route::get('/mrfs/{id}/full-details', [MRFController::class, 'getFullDetails']); // Full MRF with all quotations
+    // Unregistered (external RFQ) vendor invoices uploaded by PM/SCD
+    Route::get('/mrfs/{id}/vendor-invoice/on-behalf', [\App\Http\Controllers\Api\VendorInvoiceOnBehalfController::class, 'status']);
+    Route::post('/mrfs/{id}/vendor-invoice/on-behalf', [\App\Http\Controllers\Api\VendorInvoiceOnBehalfController::class, 'store']);
     Route::get('/mrfs/{id}/progress-tracker', [MRFController::class, 'getProgressTracker']); // Progress tracker
     Route::get('/mrfs/{id}/available-actions', [MRFController::class, 'getAvailableActions']);
     Route::get('/mrfs/{id}/line-item-pnl', [MRFController::class, 'lineItemProfitAndLoss']);
@@ -509,6 +512,40 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/rfqs/{id}', [RFQController::class, 'update']);
     Route::patch('/rfqs/{id}', [RFQController::class, 'update']);
     Route::get('/po-terms-templates/{type}', [POTermsTemplateController::class, 'show']);
+
+    // Multi-line RFQ module (designated requester → PM/SCD review → vendors → award → PO drafts)
+    Route::prefix('rfq-requests')->group(function () {
+        $c = \App\Http\Controllers\Api\RfqRequestController::class;
+        Route::get('/meta', [$c, 'meta']);
+        Route::get('/', [$c, 'index']);
+        Route::post('/', [$c, 'store']);
+        Route::post('/external-vendors', [$c, 'addExternalVendor']);
+        Route::get('/{id}', [$c, 'show']);
+        Route::put('/{id}', [$c, 'update']);
+        Route::post('/{id}/submit', [$c, 'submit']);
+        Route::post('/{id}/cancel', [$c, 'cancel']);
+        Route::post('/{id}/attachments', [$c, 'uploadAttachments']);
+        Route::delete('/{id}/attachments/{attachmentId}', [$c, 'deleteAttachment']);
+        Route::put('/{id}/vendor-assignments', [$c, 'assignVendors']);
+        Route::get('/{id}/vendor-recommendations', [$c, 'vendorRecommendations']);
+        Route::post('/{id}/approve', [$c, 'approve']);
+        Route::post('/{id}/reject', [$c, 'reject']);
+        Route::post('/{id}/issue', [$c, 'issue']);
+        Route::post('/{id}/vendors/{vendorId}/resend', [$c, 'resend']);
+        Route::get('/{id}/vendors/{vendorId}/pdf', [$c, 'vendorPdf']);
+        Route::post('/{id}/add-vendors', [$c, 'addVendors']);
+        Route::post('/{id}/extend-deadline', [$c, 'extendDeadline']);
+        Route::post('/{id}/offline-quotations', [$c, 'recordOfflineQuotation']);
+        Route::post('/{id}/awards', [$c, 'submitAward']);
+        Route::post('/{id}/awards/approve', [$c, 'approveAward']);
+        Route::post('/{id}/awards/reject', [$c, 'rejectAward']);
+    });
+    Route::prefix('vendors/rfq-requests')->group(function () {
+        $v = \App\Http\Controllers\Api\VendorRfqRequestController::class;
+        Route::get('/{id}', [$v, 'show']);
+        Route::post('/{id}/quotation', [$v, 'submitQuotation']);
+        Route::post('/{id}/decline', [$v, 'decline']);
+    });
 
     // RFQ Workflow routes (enhanced)
     Route::get('/vendors/rfqs', [\App\Http\Controllers\Api\RFQWorkflowController::class, 'getVendorRFQs']); // Vendor portal

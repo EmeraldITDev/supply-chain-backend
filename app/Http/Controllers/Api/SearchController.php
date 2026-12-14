@@ -73,6 +73,7 @@ class SearchController extends Controller
             ->get()
             ->map(fn ($r) => [
                 'type' => 'RFQ',
+                'rfq_type' => $r->rfq_type ?? 'mrf_linked',
                 'id' => $r->rfq_id,
                 'formatted_id' => $r->formatted_id,
                 'legacy_id' => $r->rfq_id,

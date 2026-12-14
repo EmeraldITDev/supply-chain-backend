@@ -69,6 +69,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('scm:send-approval-reminders')->hourly()
             ->withoutOverlapping(30)
             ->name('SCM Procurement Approval Reminders');
+
+        // Multi-line RFQ: vendor quotation reminders (48h/24h) + deadline-reached alerts.
+        $schedule->command('rfq:send-deadline-reminders')->hourly()
+            ->withoutOverlapping(30)
+            ->name('RFQ Deadline Reminders');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Render JSON responses for API errors

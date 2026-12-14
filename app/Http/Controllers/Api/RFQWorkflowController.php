@@ -73,6 +73,11 @@ class RFQWorkflowController extends Controller
         $query = RFQ::whereHas('vendors', function ($query) use ($vendor) {
             $query->where('vendors.id', $vendor->id);
         })
+        ->where(function ($q) {
+            $q->where('rfq_type', '!=', RFQ::TYPE_MULTI_LINE)
+                ->orWhereNull('rfq_type')
+                ->orWhereNotIn('workflow_state', [RFQ::STATE_DRAFT, RFQ::STATE_PENDING_REVIEW, RFQ::STATE_REJECTED, RFQ::STATE_APPROVED, RFQ::STATE_CANCELLED]);
+        })
         ->with([
             'items',
             'mrf:id,mrf_id,title,category,estimated_cost',
@@ -93,6 +98,10 @@ class RFQWorkflowController extends Controller
             ->flip();
 
         $items = collect($paginator->items())->map(function ($rfq) use ($vendor, $submittedRfqIds) {
+            if ($rfq->isMultiLine()) {
+                return app(\App\Services\Rfq\RfqPresenter::class)->vendorView($rfq, $vendor);
+            }
+
             // Get pivot data for this vendor (should be loaded from the relationship)
             $vendorPivot = $rfq->vendors->firstWhere('id', $vendor->id);
             $pivot = $vendorPivot ? $vendorPivot->pivot : null;
@@ -137,10 +146,10 @@ class RFQWorkflowController extends Controller
                         'specifications' => $item->specifications,
                     ];
                 }),
-                'sent_at' => $pivot?->sent_at ? $pivot->sent_at->toIso8601String() : null,
-                'viewed_at' => $pivot?->viewed_at ? $pivot->viewed_at->toIso8601String() : null,
+                'sent_at' => $pivot?->sent_at ? \Illuminate\Support\Carbon::parse($pivot->sent_at)->toIso8601String() : null,
+                'viewed_at' => $pivot?->viewed_at ? \Illuminate\Support\Carbon::parse($pivot->viewed_at)->toIso8601String() : null,
                 'responded' => $pivot?->responded ?? false,
-                'responded_at' => $pivot?->responded_at ? $pivot->responded_at->toIso8601String() : null,
+                'responded_at' => $pivot?->responded_at ? \Illuminate\Support\Carbon::parse($pivot->responded_at)->toIso8601String() : null,
                 'has_submitted_quote' => $hasSubmitted,
                 'created_at' => $rfq->created_at->toIso8601String(),
             ];
@@ -499,6 +508,9 @@ class RFQWorkflowController extends Controller
         }
 
         $rfq = RFQ::where('rfq_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (!$rfq) {
             return response()->json([
@@ -741,6 +753,9 @@ class RFQWorkflowController extends Controller
 
         // Find RFQ by RFQ ID (the $id parameter from URL)
         $rfq = $this->findRfqByRouteId((string) $id);
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (!$rfq) {
             return response()->json([
@@ -1071,6 +1086,9 @@ class RFQWorkflowController extends Controller
         }
 
         $rfq = RFQ::where('rfq_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (!$rfq) {
             return response()->json([

@@ -22,12 +22,20 @@ class QuotationItem extends Model
         'unit_price',
         'total_price',
         'specifications',
+        'currency',
+        'vat_rate',
+        'vat_amount',
+        'lead_time_days',
+        'remarks',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
         'unit_price' => 'decimal:2',
         'total_price' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
+        'vat_amount' => 'decimal:2',
+        'lead_time_days' => 'integer',
     ];
 
     /**

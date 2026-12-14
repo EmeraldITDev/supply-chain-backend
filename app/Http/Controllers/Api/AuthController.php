@@ -485,6 +485,8 @@ class AuthController extends Controller
             'hasSignature' => ! empty($user->signature_image_path),
             'is_admin' => (bool) ($user->is_admin ?? false),
             'isAdmin' => (bool) ($user->is_admin ?? false),
+            'designated_requisition_creator' => (bool) ($user->designated_requisition_creator ?? false),
+            'designatedRequisitionCreator' => (bool) ($user->designated_requisition_creator ?? false),
         ];
     }
 }

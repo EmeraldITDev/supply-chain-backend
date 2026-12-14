@@ -173,6 +173,8 @@ class VendorController extends Controller
                     'taxId' => $vendor->tax_id,
                     'contactPerson' => $vendor->contact_person,
                     'quickbooks_vendor_id' => $vendor->quickbooks_vendor_id,
+                    'onboarding_source' => $vendor->onboarding_source,
+                    'isUnregistered' => $vendor->isUnregistered(),
                     'performance' => VendorPerformanceMetrics::forVendor((int) $vendor->id),
                 ];
             })->values()->all();
@@ -261,6 +263,8 @@ class VendorController extends Controller
                 'totalOrders' => (int) ($vendor->total_orders ?? 0),
                 'total_orders' => (int) ($vendor->total_orders ?? 0),
                 'quickbooks_vendor_id' => $vendor->quickbooks_vendor_id,
+                'onboarding_source' => $vendor->onboarding_source,
+                'isUnregistered' => $vendor->isUnregistered(),
             ])
             ->values()
             ->all();

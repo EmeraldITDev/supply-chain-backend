@@ -55,7 +55,9 @@ class RFQController extends Controller
             'mrf:id,mrf_id,formatted_id,title,estimated_cost',
             'creator:id,name,email',
             'vendors:id,vendor_id,name',
-        ])->withCount(['quotations', 'vendors']);
+        ])->withCount(['quotations', 'vendors'])
+            // Multi-line RFQs are listed by /api/rfq-requests.
+            ->mrfLinked();
 
         // If user is a vendor, only show RFQs assigned to them
         $isVendor = false;
@@ -553,6 +555,9 @@ class RFQController extends Controller
     public function uploadAttachments(Request $request, $id)
     {
         $rfq = $this->findRfqByAnyId((string) $id);
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (! $rfq) {
             return response()->json([
@@ -604,6 +609,9 @@ class RFQController extends Controller
     public function update(Request $request, $id)
     {
         $rfq = $this->findRfqByAnyId((string) $id);
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (!$rfq) {
             return response()->json([

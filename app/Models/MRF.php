@@ -744,6 +744,7 @@ class MRF extends Model
         'grn_share_url',
         // Vendor selection and invoice
         'selected_vendor_id',
+        'source_rfq_id',
         'procurement_manager_id',
         'invoice_url',
         'invoice_share_url',
@@ -833,6 +834,14 @@ class MRF extends Model
     /**
      * Get RFQs created from this MRF
      */
+    /**
+     * Multi-line RFQ this PO draft was generated from (award → PO).
+     */
+    public function sourceRfq(): BelongsTo
+    {
+        return $this->belongsTo(RFQ::class, 'source_rfq_id');
+    }
+
     public function rfqs()
     {
         return $this->hasMany(RFQ::class, 'mrf_id');

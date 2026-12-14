@@ -38,7 +38,52 @@ class RFQ extends Model
         'selection_reason',
         'selected_at',
         'selected_by',
+        // Multi-line RFQ module
+        'rfq_type',
+        'department',
+        'contract_type',
+        'quotation_deadline_at',
+        'deadline_notified_at',
+        'version',
+        'submitted_at',
+        'reviewed_by',
+        'reviewed_at',
+        'rejection_reason',
+        'approved_by',
+        'approved_at',
+        'issued_by',
+        'issued_at',
+        'award_submitted_by',
+        'award_submitted_at',
+        'award_approved_by',
+        'award_approved_at',
+        'award_rejection_reason',
+        'cancelled_by',
+        'cancelled_at',
+        'cancellation_reason',
     ];
+
+    public const TYPE_MRF_LINKED = 'mrf_linked';
+
+    public const TYPE_MULTI_LINE = 'multi_line';
+
+    public const STATE_DRAFT = 'draft';
+
+    public const STATE_PENDING_REVIEW = 'pending_review';
+
+    public const STATE_REJECTED = 'rejected';
+
+    public const STATE_APPROVED = 'approved';
+
+    public const STATE_ISSUED = 'issued';
+
+    public const STATE_AWARD_PENDING_APPROVAL = 'award_pending_approval';
+
+    public const STATE_AWARDED = 'awarded';
+
+    public const STATE_PO_CREATED = 'po_created';
+
+    public const STATE_CANCELLED = 'cancelled';
 
     protected $casts = [
         'estimated_cost' => 'decimal:2',
@@ -46,7 +91,61 @@ class RFQ extends Model
         'supporting_documents' => 'array',
         'custom_payment_schedule' => 'array',
         'selected_at' => 'datetime',
+        'quotation_deadline_at' => 'datetime',
+        'deadline_notified_at' => 'datetime',
+        'version' => 'integer',
+        'submitted_at' => 'datetime',
+        'reviewed_at' => 'datetime',
+        'approved_at' => 'datetime',
+        'issued_at' => 'datetime',
+        'award_submitted_at' => 'datetime',
+        'award_approved_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    public function isMultiLine(): bool
+    {
+        return $this->rfq_type === self::TYPE_MULTI_LINE;
+    }
+
+    public function scopeMultiLine($query)
+    {
+        return $query->where('rfq_type', self::TYPE_MULTI_LINE);
+    }
+
+    public function scopeMrfLinked($query)
+    {
+        return $query->where(function ($q) {
+            $q->where('rfq_type', self::TYPE_MRF_LINKED)->orWhereNull('rfq_type');
+        });
+    }
+
+    /**
+     * True once the quotation deadline (multi-line: datetime) has passed.
+     */
+    public function deadlinePassed(): bool
+    {
+        if ($this->quotation_deadline_at) {
+            return $this->quotation_deadline_at->isPast();
+        }
+
+        return $this->deadline ? $this->deadline->endOfDay()->isPast() : false;
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(RfqRevision::class, 'rfq_id')->orderBy('id');
+    }
+
+    public function awards(): HasMany
+    {
+        return $this->hasMany(RfqAward::class, 'rfq_id');
+    }
+
+    public function generatedPurchaseOrders(): HasMany
+    {
+        return $this->hasMany(MRF::class, 'source_rfq_id');
+    }
 
     /**
      * Get the MRF this RFQ is based on
@@ -70,7 +169,11 @@ class RFQ extends Model
     public function vendors(): BelongsToMany
     {
         return $this->belongsToMany(Vendor::class, 'rfq_vendors', 'rfq_id', 'vendor_id')
-            ->withPivot(['sent_at', 'viewed_at', 'responded', 'responded_at'])
+            ->withPivot([
+                'sent_at', 'viewed_at', 'responded', 'responded_at',
+                'email_status', 'email_error', 'send_count', 'last_sent_at',
+                'declined_at', 'decline_reason', 'reminder_48h_sent_at', 'reminder_24h_sent_at',
+            ])
             ->withTimestamps();
     }
 
@@ -79,7 +182,7 @@ class RFQ extends Model
      */
     public function items(): HasMany
     {
-        return $this->hasMany(RFQItem::class, 'rfq_id');
+        return $this->hasMany(RFQItem::class, 'rfq_id')->orderBy('line_no')->orderBy('id');
     }
 
     /**
