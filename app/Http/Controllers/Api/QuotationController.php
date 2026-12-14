@@ -163,6 +163,9 @@ class QuotationController extends Controller
                 'code' => 'NOT_FOUND',
             ], 404);
         }
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if ($request->has('evaluationNotes') && ! $request->has('evaluation_notes')) {
             $request->merge(['evaluation_notes' => $request->input('evaluationNotes')]);
@@ -440,6 +443,9 @@ class QuotationController extends Controller
 
         $rfq = RFQ::where('rfq_id', $request->rfqId)->first();
         $vendor = Vendor::where('vendor_id', $request->vendorId)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forRfq($rfq)) {
+            return $legacyGuard;
+        }
 
         if (!$rfq || !$vendor) {
             return response()->json([
@@ -636,6 +642,9 @@ class QuotationController extends Controller
         }
 
         $quotation = Quotation::where('quotation_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([
@@ -714,6 +723,9 @@ class QuotationController extends Controller
         $quotation = Quotation::where('quotation_id', $id)
             ->with(['rfq.mrf', 'vendor'])
             ->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([
@@ -836,6 +848,9 @@ class QuotationController extends Controller
         }
 
         $quotation = Quotation::where('quotation_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([
@@ -905,6 +920,9 @@ class QuotationController extends Controller
 
         // Find quotation by quotation_id
         $quotation = Quotation::where('quotation_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([
@@ -987,6 +1005,9 @@ class QuotationController extends Controller
         }
 
         $quotation = Quotation::where('quotation_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([
@@ -1048,6 +1069,9 @@ class QuotationController extends Controller
         }
 
         $quotation = Quotation::where('quotation_id', $id)->first();
+        if ($legacyGuard = \App\Support\LegacyRfqGuard::forQuotation($quotation)) {
+            return $legacyGuard;
+        }
 
         if (!$quotation) {
             return response()->json([

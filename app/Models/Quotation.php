@@ -37,7 +37,17 @@ class Quotation extends Model
         'evaluation_notes',
         'evaluation_score',
         'evaluation_updated_at',
+        'source',
+        'recorded_by',
+        'is_late',
+        'late_reason',
+        'valid_until',
+        'document',
     ];
+
+    public const SOURCE_PORTAL = 'portal';
+
+    public const SOURCE_OFFLINE = 'offline';
 
     protected $casts = [
         'price' => 'decimal:2',
@@ -52,7 +62,15 @@ class Quotation extends Model
         'delivery_days' => 'integer',
         'validity_days' => 'integer',
         'review_status' => 'string',
+        'is_late' => 'boolean',
+        'valid_until' => 'date',
+        'document' => 'array',
     ];
+
+    public function recorder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
 
     /**
      * Get the RFQ this quotation is for

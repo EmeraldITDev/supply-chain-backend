@@ -123,6 +123,31 @@ class Vendor extends Model
     }
 
     /**
+     * Vendors added by name/email on a multi-line RFQ. They are never onboarded
+     * to the portal; quotes and invoices are captured offline by procurement.
+     */
+    public const ONBOARDING_SOURCE_RFQ_EXTERNAL = 'rfq_external';
+
+    /** Vendor statuses that may be invited to / assigned on a multi-line RFQ. */
+    public const RFQ_ELIGIBLE_STATUSES = ['Active', 'Approved'];
+
+    /**
+     * Unregistered = added as an external RFQ vendor and has no portal login.
+     */
+    public function isUnregistered(): bool
+    {
+        if ($this->onboarding_source !== self::ONBOARDING_SOURCE_RFQ_EXTERNAL) {
+            return false;
+        }
+
+        if ($this->relationLoaded('users')) {
+            return $this->users->isEmpty();
+        }
+
+        return ! $this->users()->exists();
+    }
+
+    /**
      * Portal users linked to this vendor account.
      */
     public function users(): HasMany

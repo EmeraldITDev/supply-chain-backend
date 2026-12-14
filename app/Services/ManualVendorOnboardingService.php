@@ -318,6 +318,12 @@ class ManualVendorOnboardingService
 
     private function shouldOnboardForPo(Vendor $vendor): bool
     {
+        // External vendors added on multi-line RFQs stay unregistered: never
+        // create a portal account or send an onboarding email for them.
+        if ($vendor->onboarding_source === Vendor::ONBOARDING_SOURCE_RFQ_EXTERNAL) {
+            return false;
+        }
+
         if ($this->isPlaceholderEmail((string) $vendor->email)) {
             return false;
         }
