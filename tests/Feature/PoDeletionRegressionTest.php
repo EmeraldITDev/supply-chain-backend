@@ -8,6 +8,7 @@ use App\Models\RFQ;
 use App\Models\User;
 use App\Models\Vendor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -144,6 +145,33 @@ class PoDeletionRegressionTest extends TestCase
 
         $this->assertDatabaseHas('r_f_q_s', ['id' => $rfq->id]);
         $this->assertDatabaseHas('quotations', ['id' => $quotation->id]);
+        $this->assertDatabaseHas('vendors', ['id' => $vendor->id]);
+    }
+
+    public function test_failed_mrf_update_rolls_back_without_changing_linked_procurement_records(): void
+    {
+        Mail::fake();
+        $actor = User::factory()->create(['supply_chain_role' => 'procurement_manager']);
+        $vendor = Vendor::create([
+            'vendor_id' => 'V-ROLLBACK-'.uniqid(),
+            'name' => 'Rollback Vendor',
+            'category' => 'Equipment',
+            'status' => 'Active',
+            'email' => 'rollback-'.uniqid().'@example.com',
+        ]);
+        $mrf = $this->mrf($actor, ['selected_vendor_id' => $vendor->id]);
+        $original = $mrf->fresh()->only(['po_number', 'status', 'current_stage', 'workflow_state', 'po_version']);
+
+        Event::listen('eloquent.updating: '.MRF::class, static function (): void {
+            throw new \RuntimeException('Injected database-update failure');
+        });
+
+        Sanctum::actingAs($actor);
+        $this->deleteJson("/api/mrfs/{$mrf->mrf_id}/po")
+            ->assertStatus(500)
+            ->assertJsonPath('code', 'UPDATE_FAILED');
+
+        $this->assertSame($original, $mrf->fresh()->only(array_keys($original)));
         $this->assertDatabaseHas('vendors', ['id' => $vendor->id]);
     }
 }

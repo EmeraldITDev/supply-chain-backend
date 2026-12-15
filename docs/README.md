@@ -1,0 +1,19 @@
+# SCM Backend Documentation
+
+## Ownership
+
+The backend is the source of truth for product requirements, master flows, business rules, workflow states, roles and permissions, notifications, database lifecycle, API and integration contracts, platform governance and backend operations.
+
+Frontend page flows, visual specifications and component behavior belong to the frontend repository. Cross-repository behavior must be linked rather than duplicated.
+
+## Navigation
+
+- `product/master-implementation-plan.md` — current implementation inventory and roadmap.
+- `governance/` — change management, ownership, regression and decision records.
+- `governance/regression-acceptance.md` and `governance/quality-gates.md` — testing and progressive release gates.
+- `operations/environment-matrix.md` — verified environments and deployment boundaries.
+- `openapi/logistics-v1.yaml` — retained logistics API contract.
+
+## Status conventions
+
+Use **Implementation verified**, **Owner approved**, **Pending confirmation**, **Planned**, **Deprecated** and **Conflict identified** where applicable. Code evidence alone does not establish business approval.

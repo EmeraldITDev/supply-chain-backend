@@ -3158,28 +3158,30 @@ class MRFWorkflowController extends Controller
         }
 
         try {
-            $mrf->update($updateData);
+            DB::transaction(function () use ($mrf, $updateData, $id, $newStatus, $newStage, $user, $isAdmin): void {
+                $mrf->update($updateData);
 
-            Log::info('PO deleted successfully', [
-                'mrf_id' => $id,
-                'old_status' => $mrf->getOriginal('status'),
-                'new_status' => $newStatus,
-                'old_stage' => $mrf->getOriginal('current_stage'),
-                'new_stage' => $newStage,
-                'deleted_by' => $user->id,
-                'deleted_by_role' => $user->scmRole(),
-                'was_admin' => $isAdmin
-            ]);
-
-            // Record in approval history
-            try {
-                MRFApprovalHistory::record($mrf, 'po_deleted', 'procurement', $user, 'PO deleted for regeneration' . ($isAdmin ? ' (admin override)' : ''));
-            } catch (\Exception $e) {
-                Log::warning('Failed to record PO deletion in approval history', [
-                    'error' => $e->getMessage(),
-                    'mrf_id' => $id
+                Log::info('PO deleted successfully', [
+                    'mrf_id' => $id,
+                    'old_status' => $mrf->getOriginal('status'),
+                    'new_status' => $newStatus,
+                    'old_stage' => $mrf->getOriginal('current_stage'),
+                    'new_stage' => $newStage,
+                    'deleted_by' => $user->id,
+                    'deleted_by_role' => $user->scmRole(),
+                    'was_admin' => $isAdmin
                 ]);
-            }
+
+                // Record in approval history
+                try {
+                    MRFApprovalHistory::record($mrf, 'po_deleted', 'procurement', $user, 'PO deleted for regeneration' . ($isAdmin ? ' (admin override)' : ''));
+                } catch (\Exception $e) {
+                    Log::warning('Failed to record PO deletion in approval history', [
+                        'error' => $e->getMessage(),
+                        'mrf_id' => $id
+                    ]);
+                }
+            });
 
             // Notify relevant parties (only if MRF is back in procurement stage)
             if ($newStatus === 'procurement' || $newStage === 'procurement') {

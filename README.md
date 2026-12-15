@@ -2,11 +2,11 @@
 
 Laravel REST API for Emerald's Supply Chain Management (SCM) platform: procurement, vendors, logistics, warehouse, reporting and the Finance AP integration.
 
-Frontend: [`emerald-supply-chain`](../../Frontend/emerald-supply-chain) (React).
+Frontend: [`emerald-supply-chain`](../emerald-supply-chain) (React).
 
 ## Tech stack
 
-PHP 8.2 · Laravel 11 · Sanctum (token auth) · PostgreSQL · AWS S3 (documents) · Resend (email)
+PHP 8.2 · Laravel 11 · Sanctum (token auth) · MySQL on cPanel · AWS S3 (documents) · Resend (email)
 
 ## Getting started
 
@@ -24,7 +24,7 @@ php artisan serve        # http://localhost:8000
 
 | Variable | Description |
 |---|---|
-| `DB_*` | Database connection (PostgreSQL in production) |
+| `DB_*` | Database connection (MySQL in production) |
 | `APP_URL` / `FRONTEND_URL` | API and frontend URLs (used for links and CORS) |
 | `AWS_*` | S3 bucket for MRF, PO and vendor documents |
 | `MAIL_*`, `RESEND_API_KEY` | Outgoing email |
@@ -76,7 +76,7 @@ Further reading:
 
 ## Deployment
 
-Deployed on **Render** (`render.yaml`, `Dockerfile`). Each build runs `composer install` and `php artisan migrate --force`. Set secrets (database, `APP_KEY`, AWS, mail, Finance AP keys) in the Render dashboard.
+Deployed on **cPanel** through `.github/workflows/deploy.yml`. The workflow builds the backend, uploads the release over FTPS, installs it through the cPanel deployment endpoint and runs migrations. Production uses MySQL; credentials and deployment tokens remain in cPanel/repository secrets and are never committed.
 
 ### Migration upload safety
 

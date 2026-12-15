@@ -1,0 +1,78 @@
+name: SCM PO Deletion Regression Tests
+
+on:
+  push:
+    paths:
+      - 'app/Http/Controllers/Api/MRFWorkflowController.php'
+      - 'app/Models/User.php'
+      - 'tests/Feature/PoDeletionRegressionTest.php'
+      - 'database/**'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'phpunit.xml'
+      - '.github/workflows/scm-po-deletion-tests.yml'
+  pull_request:
+    paths:
+      - 'app/Http/Controllers/Api/MRFWorkflowController.php'
+      - 'app/Models/User.php'
+      - 'tests/Feature/PoDeletionRegressionTest.php'
+      - 'database/**'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'phpunit.xml'
+      - '.github/workflows/scm-po-deletion-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  po-deletion:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: testing
+      APP_DEBUG: 'true'
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      QUICKBOOKS_DRY_RUN: 'true'
+      QUICKBOOKS_WRITES_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create isolated test environment
+        run: |
+          test ! -e .env
+          test ! -e .env.testing
+          touch .env
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, sqlite3, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Install development dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction --dev
+
+      - name: Run isolated PO deletion regression tests
+        run: |
+          mkdir -p storage/test-results
+          php artisan migrate --force
+          php artisan test tests/Feature/PoDeletionRegressionTest.php \
+            --display-warnings \
+            --fail-on-warning \
+            --fail-on-risky \
+            --log-junit=storage/test-results/po-deletion.xml
+
+      - name: Upload PHPUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scm-po-deletion-results-${{ github.run_id }}
+          path: storage/test-results/po-deletion.xml
