@@ -60,6 +60,7 @@ class User extends Authenticatable
             'password_changed_at' => 'datetime',
             'must_change_password' => 'boolean',
             'designated_requisition_creator' => 'boolean',
+            'is_admin' => 'boolean',
         ];
     }
 

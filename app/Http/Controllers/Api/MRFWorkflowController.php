@@ -21,6 +21,7 @@ use App\Services\EmailService;
 use App\Services\WorkflowNotificationService;
 use App\Services\WorkflowStateService;
 use App\Support\DatabaseNotifications;
+use App\Support\UserRoleNormalizer;
 use App\Services\MrfParallelFirstApprovalService;
 use Illuminate\Support\Facades\DB;
 use App\Services\PermissionService;
@@ -2944,7 +2945,10 @@ class MRFWorkflowController extends Controller
             ], 403);
         }
 
-        $isAdmin = ($userRole === 'admin');
+        $isAdmin = ($user->is_admin ?? false) === true
+            || UserRoleNormalizer::normalize(
+                UserRoleNormalizer::supplyChainRole($user)
+            ) === 'admin';
 
         $mrf = $this->findMrfByAnyId((string) $id);
 
