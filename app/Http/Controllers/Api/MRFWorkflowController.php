@@ -2995,115 +2995,12 @@ class MRFWorkflowController extends Controller
             ]);
         }
 
-        // Delete PO files from storage if they exist
-        try {
-            // Delete from S3/local storage if exists
-            if ($mrf->unsigned_po_url) {
-                try {
-                    $disk = config('filesystems.documents_disk', 'public');
-                    $urlPath = parse_url($mrf->unsigned_po_url, PHP_URL_PATH);
-
-                    if ($urlPath) {
-                        // Try multiple path extraction methods
-                        $possiblePaths = [
-                            ltrim($urlPath, '/storage/'),
-                            ltrim(str_replace('/storage/', '', $urlPath), '/'),
-                            ltrim($urlPath, '/'),
-                            basename($urlPath),
-                        ];
-
-                        // Also try extracting from full URL path
-                        $baseUrl = Storage::disk($disk)->url('');
-                        $pathWithoutBase = str_replace($baseUrl, '', $mrf->unsigned_po_url);
-                        if ($pathWithoutBase && $pathWithoutBase !== $mrf->unsigned_po_url) {
-                            $possiblePaths[] = ltrim($pathWithoutBase, '/');
-                        }
-
-                        $deleted = false;
-                        foreach ($possiblePaths as $filePath) {
-                            if (empty($filePath)) continue;
-
-                            if (Storage::disk($disk)->exists($filePath)) {
-                                Storage::disk($disk)->delete($filePath);
-                                Log::info('Deleted PO file from storage', [
-                                    'path' => $filePath,
-                                    'disk' => $disk,
-                                    'mrf_id' => $id
-                                ]);
-                                $deleted = true;
-                                break;
-                            }
-                        }
-
-                        if (!$deleted) {
-                            Log::warning('PO file not found in storage for deletion', [
-                                'url' => $mrf->unsigned_po_url,
-                                'possible_paths' => $possiblePaths,
-                                'disk' => $disk,
-                                'mrf_id' => $id
-                            ]);
-                        }
-                    }
-                } catch (\Exception $e) {
-                    Log::warning('Failed to delete PO file from storage', [
-                        'error' => $e->getMessage(),
-                        'trace' => $e->getTraceAsString(),
-                        'mrf_id' => $id,
-                        'url' => $mrf->unsigned_po_url
-                    ]);
-                    // Continue - don't fail deletion if file cleanup fails
-                }
-            }
-
-            // Delete signed PO if exists
-            if ($mrf->signed_po_url) {
-                try {
-                    $disk = config('filesystems.documents_disk', 'public');
-                    $urlPath = parse_url($mrf->signed_po_url, PHP_URL_PATH);
-
-                    if ($urlPath) {
-                        // Try multiple path extraction methods
-                        $possiblePaths = [
-                            ltrim($urlPath, '/storage/'),
-                            ltrim(str_replace('/storage/', '', $urlPath), '/'),
-                            ltrim($urlPath, '/'),
-                            basename($urlPath),
-                        ];
-
-                        $baseUrl = Storage::disk($disk)->url('');
-                        $pathWithoutBase = str_replace($baseUrl, '', $mrf->signed_po_url);
-                        if ($pathWithoutBase && $pathWithoutBase !== $mrf->signed_po_url) {
-                            $possiblePaths[] = ltrim($pathWithoutBase, '/');
-                        }
-
-                        foreach ($possiblePaths as $filePath) {
-                            if (empty($filePath)) continue;
-
-                            if (Storage::disk($disk)->exists($filePath)) {
-                                Storage::disk($disk)->delete($filePath);
-                                Log::info('Deleted signed PO file from storage', [
-                                    'path' => $filePath,
-                                    'disk' => $disk
-                                ]);
-                                break;
-                            }
-                        }
-                    }
-                } catch (\Exception $e) {
-                    Log::warning('Failed to delete signed PO file', [
-                        'error' => $e->getMessage(),
-                        'url' => $mrf->signed_po_url
-                    ]);
-                    // Continue - don't fail deletion if file cleanup fails
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('Error deleting PO files', [
-                'error' => $e->getMessage(),
-                'mrf_id' => $id
-            ]);
-            // Continue with clearing database fields even if file deletion fails
-        }
+        // Keep legacy URLs until the database transaction has committed.
+        // Physical cleanup must never precede a failed MRF update.
+        $poDocumentUrls = [
+            'unsigned' => $mrf->unsigned_po_url,
+            'signed' => $mrf->signed_po_url,
+        ];
 
         // Determine what status to reset to based on MRF workflow position
         $statusLower = strtolower(trim($mrf->status ?? ''));
@@ -3183,6 +3080,10 @@ class MRFWorkflowController extends Controller
                 }
             });
 
+            // Cleanup is best-effort after commit. Failures are logged for
+            // recovery and must not undo the committed workflow reset.
+            $this->cleanupDeletedPoFiles($mrf->id, $poDocumentUrls, (string) $id);
+
             // Notify relevant parties (only if MRF is back in procurement stage)
             if ($newStatus === 'procurement' || $newStage === 'procurement') {
                 try {
@@ -3225,10 +3126,120 @@ class MRFWorkflowController extends Controller
 
             return response()->json([
                 'success' => false,
-                'error' => 'PO files deleted but failed to update MRF: ' . $e->getMessage(),
+                'error' => 'Failed to update MRF after PO deletion: ' . $e->getMessage(),
                 'code' => 'UPDATE_FAILED'
             ], 500);
         }
+    }
+
+    /**
+     * Remove legacy PO files only after the MRF reset has committed.
+     * Registry documents remain the source of retention and shared-reference truth.
+     *
+     * @param  array{unsigned?: ?string, signed?: ?string}  $urls
+     */
+    private function cleanupDeletedPoFiles(int $mrfId, array $urls, string $requestId): void
+    {
+        $diskName = config('filesystems.documents_disk', 'public');
+
+        foreach ($urls as $documentType => $url) {
+            $url = trim((string) $url);
+            if ($url === '') {
+                continue;
+            }
+
+            try {
+                $possiblePaths = $this->poStoragePaths($url, $diskName);
+                $deleted = false;
+
+                foreach ($possiblePaths as $filePath) {
+                    $isReferenced = ProcurementDocument::query()
+                        ->where(function ($query) use ($filePath, $url): void {
+                            $query->where('file_path', $filePath)
+                                ->orWhere('file_url', $filePath)
+                                ->orWhere('file_url', $url);
+                        })
+                        ->exists()
+                        || MRF::query()
+                            ->whereKeyNot($mrfId)
+                            ->where(function ($query) use ($filePath, $url): void {
+                                $query->where('unsigned_po_url', $filePath)
+                                    ->orWhere('unsigned_po_url', $url)
+                                    ->orWhere('signed_po_url', $filePath)
+                                    ->orWhere('signed_po_url', $url);
+                            })
+                            ->exists();
+
+                    if ($isReferenced) {
+                        Log::info('Retained PO file because a procurement document references it', [
+                            'mrf_id' => $mrfId,
+                            'document_type' => $documentType,
+                            'path' => $filePath,
+                            'request_id' => $requestId,
+                        ]);
+                        $deleted = true;
+                        break;
+                    }
+
+                    if (Storage::disk($diskName)->exists($filePath)) {
+                        Storage::disk($diskName)->delete($filePath);
+                        Log::info('Deleted PO file from storage after commit', [
+                            'mrf_id' => $mrfId,
+                            'document_type' => $documentType,
+                            'path' => $filePath,
+                            'disk' => $diskName,
+                            'request_id' => $requestId,
+                        ]);
+                        $deleted = true;
+                        break;
+                    }
+                }
+
+                if (! $deleted) {
+                    Log::warning('PO file was not found during post-commit cleanup', [
+                        'mrf_id' => $mrfId,
+                        'document_type' => $documentType,
+                        'url' => $url,
+                        'disk' => $diskName,
+                        'request_id' => $requestId,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                Log::error('Post-commit PO file cleanup failed', [
+                    'mrf_id' => $mrfId,
+                    'document_type' => $documentType,
+                    'url' => $url,
+                    'disk' => $diskName,
+                    'request_id' => $requestId,
+                    'error' => $e->getMessage(),
+                    'exception' => get_class($e),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function poStoragePaths(string $url, string $diskName): array
+    {
+        $urlPath = parse_url($url, PHP_URL_PATH);
+        if (! is_string($urlPath) || $urlPath === '') {
+            return [$url];
+        }
+
+        $paths = [
+            ltrim($urlPath, '/'),
+            ltrim(str_replace('/storage/', '', $urlPath), '/'),
+            basename($urlPath),
+        ];
+
+        $baseUrl = Storage::disk($diskName)->url('');
+        if ($baseUrl !== '' && str_starts_with($url, $baseUrl)) {
+            $paths[] = ltrim(substr($url, strlen($baseUrl)), '/');
+        }
+
+        return array_values(array_unique(array_filter($paths)));
     }
 
     /**

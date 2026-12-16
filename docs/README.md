@@ -9,8 +9,12 @@ Frontend page flows, visual specifications and component behavior belong to the 
 ## Navigation
 
 - `product/master-implementation-plan.md` — current implementation inventory and roadmap.
+- `architecture/system-architecture.md` — verified runtime architecture and infrastructure boundaries.
+- `architecture/module-dependency-map.md` — module matrix, shared dependencies and impact map.
+- `architecture/technical-requirements.md` — backend runtime, environment and operational requirements.
 - `governance/` — change management, ownership, regression and decision records.
 - `governance/regression-acceptance.md` and `governance/quality-gates.md` — testing and progressive release gates.
+- `governance/regression-register.md` — confirmed regressions, safeguards and outstanding validation.
 - `operations/environment-matrix.md` — verified environments and deployment boundaries.
 - `openapi/logistics-v1.yaml` — retained logistics API contract.
 

@@ -16,6 +16,10 @@ The backend provides authentication, MRF/SRF requisitions, RFQs and quotations, 
 
 The focused PO deletion regression workflow is now implemented. Broader static-analysis, frontend type/lint and isolated E2E gates remain phased work documented in `docs/governance/quality-gates.md`.
 
+Phase 3B adds a narrowly scoped PO document-integrity safeguard: database rollback preserves legacy PO files; post-commit cleanup is best-effort, reference-aware and logged for recovery. The focused workflow covers these cases but still requires PHP-enabled CI execution before the safeguard is marked verified.
+
+Phase 4 establishes the documentation-only architecture baseline in `docs/architecture/`. It records verified modules, shared dependencies, frontend/API boundaries, runtime requirements, impact areas and unresolved infrastructure questions. It does not change application behavior or deployment configuration.
+
 Feature work remains unrestricted when approved. Changes must preserve unrelated behavior, identify shared dependencies and include proportionate regression evidence.
 
 ## Open requirements

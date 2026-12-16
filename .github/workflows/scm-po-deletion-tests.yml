@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'app/Http/Controllers/Api/MRFWorkflowController.php'
+      - 'app/Models/ProcurementDocument.php'
+      - 'app/Services/ProcurementDocumentService.php'
       - 'app/Models/User.php'
       - 'tests/Feature/PoDeletionRegressionTest.php'
       - 'database/**'
@@ -14,6 +16,8 @@ on:
   pull_request:
     paths:
       - 'app/Http/Controllers/Api/MRFWorkflowController.php'
+      - 'app/Models/ProcurementDocument.php'
+      - 'app/Services/ProcurementDocumentService.php'
       - 'app/Models/User.php'
       - 'tests/Feature/PoDeletionRegressionTest.php'
       - 'database/**'
