@@ -9,6 +9,8 @@ Frontend page flows, visual specifications and component behavior belong to the 
 ## Navigation
 
 - `product/master-implementation-plan.md` — current implementation inventory and roadmap.
+- `product/product-requirements.md` — stable product requirements, acceptance criteria and implementation status.
+- `product/master-application-flow.md` — end-to-end application and exception flows.
 - `architecture/system-architecture.md` — verified runtime architecture and infrastructure boundaries.
 - `architecture/module-dependency-map.md` — module matrix, shared dependencies and impact map.
 - `architecture/technical-requirements.md` — backend runtime, environment and operational requirements.
@@ -20,6 +22,12 @@ Frontend page flows, visual specifications and component behavior belong to the 
 - `governance/workflow-states.md` — canonical states, legacy mappings and independent workflow paths.
 - `governance/notifications.md` — notification inventory, approved policies and delivery gaps.
 - `architecture/data-lifecycle.md` — entity lifecycle, transaction boundaries, retention and integration ownership.
+- `database/schema.md` — repository-derived table families, migration compatibility and read-only production checks.
+- `database/data-dictionary.md` — high-impact fields, identifiers, statuses, money and external references.
+- `database/relationships.md` — domain relationship diagrams and database/application ownership boundaries.
+- `api/README.md` — route-group API contract catalogue and coverage limits.
+- `api/integration-contracts.md` — Finance AP, QuickBooks, storage and email contract boundaries.
+- `api/openapi/README.md` — machine-readable OpenAPI scope and logistics specification anchor.
 - `governance/decisions/phase-5-owner-clarifications.md` — unresolved owner decisions and their release impact.
 - `operations/environment-matrix.md` — verified environments and deployment boundaries.
 - `openapi/logistics-v1.yaml` — retained logistics API contract.

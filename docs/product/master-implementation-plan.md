@@ -22,8 +22,14 @@ Phase 4 establishes the documentation-only architecture baseline in `docs/archit
 
 Phase 5 establishes the documentation-only business-rule baseline in `docs/governance/`: role and permission sources, invariants, canonical and legacy workflow states, notification policies, data lifecycle and a consolidated owner-clarification register. Implementation evidence is explicitly separated from owner approval. No application behavior, integration activation or deployment configuration changed.
 
+Phase 6 establishes the product requirements and master application-flow baseline in `docs/product/product-requirements.md` and `docs/product/master-application-flow.md`. The eleven owner decisions are recorded as product policy, with implementation conflicts, incomplete functionality and unverified runtime behavior retained as explicit findings. Dedicated RFQ committee evaluation, document-cleanup recovery and Projects/Budget enhancement remain future work; no application behavior changed.
+
+Frontend Phase 6 documentation records the complete `src/App.tsx` route inventory, page-content matrix, navigation map and dedicated route-group specifications under `emerald-supply-chain/docs/pages/`. Frontend pages cross-reference backend-owned requirements instead of duplicating authorization or workflow rules.
+
+Phase 7 establishes the database and API contract baseline in `docs/database/` and `docs/api/`, including domain relationships, migration compatibility, read-only production verification queries, integration safeguards and frontend consumer mapping. It does not assert production schema parity, invent payloads, install tooling or modify application behavior.
+
 Feature work remains unrestricted when approved. Changes must preserve unrelated behavior, identify shared dependencies and include proportionate regression evidence.
 
 ## Open requirements
 
-The platform owner must confirm the authoritative role matrix, workflow-state contract, requester and RFQ authority rules, notification recipient policy, document retention/recovery policy, Finance AP activation policy, QuickBooks write policy, migration approval threshold and required release evidence before those become normative specifications. See `docs/governance/decisions/phase-5-owner-clarifications.md`.
+The platform owner must confirm remaining implementation details: role conflict enforcement, designated requester configuration, RFQ committee assignment storage, sourcing-only completion semantics, document retention duration/legal hold execution, cleanup recovery concurrency controls, Finance AP timestamp enforcement, QuickBooks pilot evidence, notification path parity, and Projects/Budget accounting definitions. See `docs/governance/decisions/phase-5-owner-clarifications.md` and the Phase 6 product requirements.

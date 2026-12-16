@@ -28,7 +28,7 @@ Stable identifiers are the internal primary keys plus human-facing MRF/SRF/RFQ/P
 | RFQ/quotations | Legacy and dedicated multi-line RFQ data have separate tables/workflows linked to approved procurement context. | Award-to-PO gate should remain regression-tested. |
 | PO generation/revision | PO data, MRF linkage, vendor/quotation context and documents are updated through services and transaction boundaries. | Exact cross-service transaction coverage should be retained. |
 | PO deletion | Database changes are transactional; original documents are preserved on rollback and cleanup is post-commit/reference-aware. | Automatic recovery for failed cleanup is outstanding. |
-| Documents | Registry/ownership and storage paths are used by PO document handling. Physical deletion must not precede commit. | Retention duration and legal hold policy are Pending confirmation. |
+| Documents | Registry/ownership and storage paths are used by PO document handling. Physical deletion must not precede commit. Formal procurement records, signed/issued POs, quotations, committee reports, transaction documents, revisions and approval history are preserved. | Legal hold is approved future capability; no age-based permanent deletion before a formal corporate retention policy. |
 | Delivery/GRN | Delivery confirmation and GRN paths advance operational state only after their own authorization/data checks. | Finance vs operations ownership boundaries require owner confirmation. |
 | Finance AP | Signed/eligible SCM packages carry stable transaction identity and provenance where active; Finance AP owns payment processing. | Activation boundary and historical reconciliation policy are owner-controlled. |
 | QuickBooks | Supplier mappings are currency/realm-aware; writes remain guarded. | Production write activation remains separately controlled. |
@@ -39,7 +39,7 @@ Database operations that change a PO/MRF relationship, approval history or workf
 
 ## Retention and recovery
 
-No Phase 5 policy invents a retention period. The current safeguard protects documents during rollback and avoids deleting shared references. A durable cleanup-retry mechanism, orphan reconciliation process, legal hold behavior and recovery SLA remain **Pending confirmation**.
+No fixed age-based retention period is invented. The Phase 6 policy preserves formal procurement records and allows deletion only for eligible drafts/unused artifacts after dependency checks; cancellation is distinct from deletion. Legal hold is an approved future capability. The current safeguard protects documents during rollback and avoids deleting shared references. A durable cleanup-retry mechanism, orphan reconciliation process and recovery SLA remain an approved future enhancement, subject to the approved 15-minute, 1-hour and 24-hour retry schedule with three retries maximum and an unresolved concurrency check before enablement.
 
 ## REG-001 impact example
 
@@ -53,3 +53,5 @@ The PO deletion regression showed that a shared authorization variable could fai
 - Email/in-app notifications communicate persisted events; they do not own workflow state.
 
 Any change to a shared identifier, vendor relation, document path, workflow state or integration package must review all downstream consumers in `docs/architecture/module-dependency-map.md`.
+
+The repository-derived schema and relationship boundaries are documented in `docs/database/schema.md`, `docs/database/data-dictionary.md` and `docs/database/relationships.md`; API and external side effects are documented in `docs/api/README.md` and `docs/api/integration-contracts.md`.

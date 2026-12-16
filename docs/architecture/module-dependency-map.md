@@ -53,6 +53,8 @@ flowchart TD
 
 The associated business-rule and lifecycle specifications are maintained in `../governance/roles-permissions.md`, `../governance/business-rules-invariants.md`, `../governance/workflow-states.md`, `../governance/notifications.md` and `data-lifecycle.md`. They are cross-references, not a second implementation of module behavior.
 
+Database and API contract references are maintained in `../database/schema.md`, `../database/relationships.md`, `../api/README.md` and `../api/integration-contracts.md`. Changes to shared tables, route resources or integration identifiers require reviewing both the dependency matrix and those contracts.
+
 ## High-impact shared components
 
 | Component | Modules to review before modifying |

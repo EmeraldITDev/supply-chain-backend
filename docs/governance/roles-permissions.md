@@ -10,6 +10,10 @@ The effective role may be represented by `users.supply_chain_role`, the legacy `
 
 **Conflict identified:** not every controller uses the normalizer. Some call `$user->scmRole()` directly, some use `PermissionService`, some use `ProcurementOperationalRoles`, and route middleware may use Spatie role names. A role assignment can therefore be accepted by one boundary and rejected by another. This is documented, not changed in Phase 5.
 
+## Approved precedence policy
+
+Phase 6 owner decision D01 establishes the intended policy: account and security restrictions take precedence; explicit administrator privileges remain subject to business rules; `supply_chain_role` is the authoritative SCM operational role; normalized legacy `role` is fallback only when the canonical field is unassigned; Spatie permissions must remain consistent; conflicting assignments must not silently elevate access; job titles are descriptive and never independently authorize an action. Existing discrepancies remain **Conflict identified** and are not changed in this documentation-only phase.
+
 ## Role inventory
 
 | Role/key | Verified responsibilities | Main evidence | Status |
@@ -45,6 +49,7 @@ The effective role may be represented by `users.supply_chain_role`, the legacy `
 - **Admin:** `is_admin=true`, normalized `admin`, Spatie `admin`, and route middleware are not uniformly evaluated. The canonical precedence is **Pending confirmation**.
 - **SCD/PM parity:** `ProcurementOperationalRoles` intentionally includes both. Director-only approval, signature, and workflow transitions remain separate. This is **Implementation verified**, not an owner-approved delegation policy.
 - **Employee job titles:** `PermissionService` can use a Procurement Manager employee title as a fallback; the scope and precedence of that fallback require owner confirmation.
+- **Approved D01 conflict:** The job-title fallback is not compatible with the approved policy and must be removed or constrained in a separately approved implementation change.
 - **Frontend guards:** UI visibility must not be interpreted as permission. A backend denial is the authoritative result.
 
 ## Change-impact rule

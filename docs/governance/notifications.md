@@ -9,7 +9,7 @@
 | MRF approval/rejection | Email requester only for approval/rejection; preserve in-app notification where the existing workflow provides it. | Owner approved |
 | MRF submission | Do not email Procurement unless Procurement is the next approver. Fast-track MRFs skip submission email. | Owner approved |
 | PO signing | Exactly one email and one in-app notification per authorised recipient: requester and PM/PO owner, deduplicated. | Owner approved; implementation verification required per path |
-| Vendor PO issuance | Separate vendor notification; `procurement@emeraldcfze.com` is copied where configured. | Owner approved |
+| Vendor PO issuance | Separate vendor notification with mandatory CC to `procurement@emeraldcfze.com`. | Owner approved; every issuance path still requires verification |
 | Pending approval reminders | At most one reminder per pending approval in any 24-hour period. | Owner approved |
 
 ## Implemented notification inventory
@@ -28,7 +28,7 @@
 
 ## Delivery and retry semantics
 
-Queued notifications use Laravel queue contracts where declared. Logistics events persist a `NotificationEvent` and record retry timing. Procurement reminders use a dispatch record to deduplicate by pending item and time window. Other notification classes log failures but do not all share one durable retry contract. Mail transport acceptance is not inbox delivery confirmation.
+Queued notifications use Laravel queue contracts where declared. Logistics events persist a `NotificationEvent` and record retry timing. Procurement reminders use a dispatch record to deduplicate by pending item and time window. Other notification classes log failures but do not all share one durable retry contract. Mail transport acceptance is not inbox delivery confirmation. The mandatory Procurement CC is an approved policy, not evidence that every current path already complies.
 
 **Gap:** recipient deduplication and exactly-once behavior for every PO-signing path needs targeted production-like test evidence. **Gap:** recovery for failed physical document cleanup is logged but not yet an automatic queue policy.
 
