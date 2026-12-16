@@ -6,11 +6,12 @@
 - **Component:** `MRFWorkflowController::deletePO()`.
 - **Root cause:** Undefined `$userRole` after an authorization change.
 - **Correction commit:** `a288bd8`.
-- **Production status:** Successfully verified by the platform owner.
+- **Production incident status:** Resolved and accepted by the platform owner.
 - **Regression test:** `tests/Feature/PoDeletionRegressionTest.php`.
-- **Automated execution:** Outstanding at the time of this record.
-- **Rollback-on-failure coverage:** Added in `PoDeletionRegressionTest.php`; execution remains outstanding until PHP-enabled CI runs it.
-- **CI enforcement:** Added in `.github/workflows/scm-po-deletion-tests.yml`; successful execution remains outstanding.
+- **Preventive safeguard status:** Validated in isolated GitHub Actions on commit `8f40824`.
+- **Rollback-on-failure coverage:** Passed in the focused suite, including MRF rollback, procurement-record preservation, post-commit cleanup, shared-document retention and cleanup-failure handling.
+- **CI evidence:** Workflow run [`49933123399`](https://github.com/EmeraldITDev/supply-chain-backend/actions/runs/49933123399) completed successfully: 8 tests passed, 37 assertions, 0 failures, errors, skipped, warnings or risky tests.
+- **Fixture correction:** Commit `8f40824` supplies valid selected-vendor relationships and required quotation totals without changing production application behavior.
 - **Static-analysis enforcement:** Outstanding.
 
 ### Phase 3B document-integrity safeguard
@@ -18,9 +19,10 @@
 - **Finding:** `MRFWorkflowController::deletePO()` previously removed legacy unsigned/signed PO files before the MRF database transaction.
 - **Correction:** Storage cleanup now runs only after a successful commit, skips paths referenced by `procurement_documents` or another MRF, is idempotent for missing files, and logs cleanup failures for recovery.
 - **Regression coverage:** `PoDeletionRegressionTest.php` covers rollback preservation, successful cleanup, retained registered documents and post-commit storage failure.
-- **CI status:** Workflow definition is present; execution requires PHP-enabled GitHub Actions.
+- **CI status:** Focused workflow passed in PHP-enabled GitHub Actions; local PHP remains unavailable.
 - **Deployment status:** Production deployment status was not established by this review and must be verified from deployment history before release.
-- **Test status:** Tests are written; local execution was unavailable because PHP is not installed, and GitHub Actions could not be queried because `api.github.com` was unreachable.
+- **Test status:** CI execution is successful on `8f40824`; application log warnings emitted during the tests are expected diagnostic logs, not PHPUnit warnings. Local execution was unavailable because PHP is not installed.
+- **Outstanding concurrency risk:** The post-commit storage reference check and deletion are not protected against a concurrent new reference between the check and physical delete. This remains unresolved, requires separate assessment and explicit risk acceptance, and is not claimed as fixed by the passing suite.
 - **Retention ambiguity:** No separate retention-period policy or cleanup queue was found. Existing registry records are preserved; legacy unregistered files remain subject to the existing PO deletion behavior after commit.
 
 ### Phase 3B quality baseline
