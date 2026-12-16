@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -22,7 +23,7 @@ class PoDeletionRegressionTest extends TestCase
 
     private function mrf(User $requester, array $overrides = []): MRF
     {
-        return MRF::create(array_merge([
+        $attributes = array_merge([
             'mrf_id' => 'MRF-DELETE-'.uniqid(),
             'title' => 'PO deletion regression',
             'category' => 'Equipment',
@@ -38,11 +39,28 @@ class PoDeletionRegressionTest extends TestCase
             'status' => 'supply_chain',
             'current_stage' => 'supply_chain',
             'workflow_state' => 'po_generated',
-            'po_number' => 'PO-DELETE-'.uniqid(),
+            'po_number' => 'PO-DELETEVENDOR-'.uniqid(),
             'unsigned_po_url' => null,
             'signed_po_url' => null,
             'po_version' => 3,
-        ], $overrides));
+        ], $overrides);
+
+        if (filled($attributes['po_number']) && empty($attributes['selected_vendor_id'])) {
+            $attributes['selected_vendor_id'] = Vendor::create([
+                'vendor_id' => 'V-DELETE-'.uniqid(),
+                'name' => 'Delete Vendor',
+                'category' => 'Equipment',
+                'status' => 'Active',
+                'email' => 'delete-'.uniqid().'@example.com',
+            ])->id;
+        }
+
+        if (filled($attributes['po_number']) && filled($attributes['selected_vendor_id'])) {
+            $vendor = Vendor::query()->findOrFail($attributes['selected_vendor_id']);
+            $attributes['po_number'] = 'PO-'.strtoupper(Str::slug($vendor->name, '')).'-'.uniqid();
+        }
+
+        return MRF::create($attributes);
     }
 
     public function test_procurement_manager_and_supply_chain_director_can_delete_and_reset_po(): void
@@ -135,6 +153,7 @@ class PoDeletionRegressionTest extends TestCase
             'vendor_id' => $vendor->id,
             'vendor_name' => $vendor->name,
             'price' => 1000,
+            'total_amount' => 1000,
             'delivery_date' => now()->addDays(3)->toDateString(),
             'status' => 'Pending',
         ]);
