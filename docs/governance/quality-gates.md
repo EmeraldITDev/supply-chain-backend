@@ -11,7 +11,7 @@ These are safe to enforce for changed code:
 3. Focused PHPUnit regressions in isolated SQLite.
 4. Frontend production build.
 
-The PO deletion workflow is `.github/workflows/scm-po-deletion-tests.yml`. Existing supplier, provenance and QuickBooks workflows remain separate.
+The PO deletion workflow is `.github/workflows/scm-po-deletion-tests.yml`. Existing supplier, provenance and QuickBooks workflows remain separate. The workflow is present on a non-production review branch; execution was not verified in this checkpoint because GitHub API access was unavailable.
 
 The PO deletion workflow includes document-integrity scenarios and runs only against an isolated SQLite in-memory database with QuickBooks writes disabled. It does not deploy or contact production services.
 
