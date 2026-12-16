@@ -51,6 +51,8 @@ flowchart TD
 - **Indirect:** Shared tables/models are consumed by another module without a direct service call, such as vendor rows used by quotations and logistics.
 - **Event-driven:** Queued jobs, notifications, scheduled commands and webhooks act after the initiating request, such as PO generation/signature jobs and Finance AP webhooks.
 
+The associated business-rule and lifecycle specifications are maintained in `../governance/roles-permissions.md`, `../governance/business-rules-invariants.md`, `../governance/workflow-states.md`, `../governance/notifications.md` and `data-lifecycle.md`. They are cross-references, not a second implementation of module behavior.
+
 ## High-impact shared components
 
 | Component | Modules to review before modifying |

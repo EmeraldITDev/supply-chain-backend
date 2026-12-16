@@ -20,8 +20,10 @@ Phase 3B adds a narrowly scoped PO document-integrity safeguard: database rollba
 
 Phase 4 establishes the documentation-only architecture baseline in `docs/architecture/`. It records verified modules, shared dependencies, frontend/API boundaries, runtime requirements, impact areas and unresolved infrastructure questions. It does not change application behavior or deployment configuration.
 
+Phase 5 establishes the documentation-only business-rule baseline in `docs/governance/`: role and permission sources, invariants, canonical and legacy workflow states, notification policies, data lifecycle and a consolidated owner-clarification register. Implementation evidence is explicitly separated from owner approval. No application behavior, integration activation or deployment configuration changed.
+
 Feature work remains unrestricted when approved. Changes must preserve unrelated behavior, identify shared dependencies and include proportionate regression evidence.
 
 ## Open requirements
 
-The platform owner must confirm the authoritative role matrix, workflow-state contract, Finance AP activation policy, migration approval threshold and required release evidence before those become normative specifications.
+The platform owner must confirm the authoritative role matrix, workflow-state contract, requester and RFQ authority rules, notification recipient policy, document retention/recovery policy, Finance AP activation policy, QuickBooks write policy, migration approval threshold and required release evidence before those become normative specifications. See `docs/governance/decisions/phase-5-owner-clarifications.md`.

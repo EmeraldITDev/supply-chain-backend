@@ -15,6 +15,12 @@ Frontend page flows, visual specifications and component behavior belong to the 
 - `governance/` — change management, ownership, regression and decision records.
 - `governance/regression-acceptance.md` and `governance/quality-gates.md` — testing and progressive release gates.
 - `governance/regression-register.md` — confirmed regressions, safeguards and outstanding validation.
+- `governance/roles-permissions.md` — verified role sources, action gates and authorization conflicts.
+- `governance/business-rules-invariants.md` — implementation-backed rules and invariant register.
+- `governance/workflow-states.md` — canonical states, legacy mappings and independent workflow paths.
+- `governance/notifications.md` — notification inventory, approved policies and delivery gaps.
+- `architecture/data-lifecycle.md` — entity lifecycle, transaction boundaries, retention and integration ownership.
+- `governance/decisions/phase-5-owner-clarifications.md` — unresolved owner decisions and their release impact.
 - `operations/environment-matrix.md` — verified environments and deployment boundaries.
 - `openapi/logistics-v1.yaml` — retained logistics API contract.
 
