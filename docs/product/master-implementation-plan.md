@@ -30,6 +30,8 @@ Phase 7 establishes the database and API contract baseline in `docs/database/` a
 
 Phase 8 reconciles the eleven Phase 5 decisions with implementation status, corrects RFQ and Finance AP lifecycle diagrams, records the accepted REG-001 CI evidence and adds frontend design, component-state, responsive-layout and dedicated page specifications. It is documentation-only; it does not change application behavior, API contracts, migrations, dependencies or production configuration.
 
+Phase 9 adds backend and frontend integration, deployment, migration, backup/recovery, monitoring and release-verification runbooks. It records the current cPanel/GitHub Actions behavior, proposes but does not apply deployment path filters for documentation-only changes, and keeps unverified infrastructure settings explicitly pending confirmation. It is documentation-only; no workflows, application code, dependencies or production configuration changed.
+
 Feature work remains unrestricted when approved. Changes must preserve unrelated behavior, identify shared dependencies and include proportionate regression evidence.
 
 ## Open requirements

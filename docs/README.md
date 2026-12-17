@@ -28,9 +28,13 @@ Frontend page flows, visual specifications and component behavior belong to the 
 - `api/README.md` — route-group API contract catalogue and coverage limits.
 - `api/integration-contracts.md` — Finance AP, QuickBooks, storage and email contract boundaries.
 - `api/openapi/README.md` — machine-readable OpenAPI scope and logistics specification anchor.
-- `governance/decisions/phase-5-owner-clarifications.md` — unresolved owner decisions and their release impact.
-- `governance/decisions/phase-5-owner-clarifications.md` — approved decision reconciliation and implementation/verification status.
+- `governance/decisions/phase-5-owner-clarifications.md` — unresolved owner decisions, approved decision reconciliation and implementation/verification status.
 - `operations/environment-matrix.md` — verified environments and deployment boundaries.
+- `operations/deployment-runbook.md` — GitHub Actions and cPanel backend release procedure.
+- `operations/database-migration-runbook.md` — migration review, phpMyAdmin checks and controlled Cron procedure.
+- `operations/backup-and-recovery.md` — database, document and application recovery controls.
+- `operations/integration-runbook.md` — Finance AP and QuickBooks release safeguards.
+- `operations/monitoring-and-incident-response.md` — health, logging, queue and incident response procedure.
 - `openapi/logistics-v1.yaml` — retained logistics API contract.
 
 ## Status conventions
