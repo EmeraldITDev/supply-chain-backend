@@ -105,6 +105,7 @@
 | FIN-003 | SCM distinguishes procurement completion from financial settlement and does not independently declare a PO paid. | Owner approved; workflow/integration safeguards exist. |
 | FIN-004 | Offline payments are reconciled before further payment requests are generated against affected balances. | Owner approved; operational procedure requires Finance AP confirmation. |
 | FIN-005 | Provenance activation remains fail-closed and historical POs do not receive fabricated creation/signing evidence. | Owner approved; activation timestamp relationship requires production verification. |
+| FIN-006 | Finance AP hand-off and payment requests follow the persisted contractual schedule: advance, milestone and post-delivery paths may have different evidence gates. Delivery confirmation is not a universal hand-off prerequisite. | Owner approved; payment execution remains Finance AP-owned and runtime behavior requires verification. |
 
 ### QuickBooks
 
@@ -141,3 +142,7 @@
 ## Acceptance and evidence rules
 
 Acceptance for a requirement must cover the authorized path, denial path, state/record evidence, notification/integration effects and rollback/recovery behavior. Existing bugs are not acceptance criteria. Runtime, CI and production claims must cite actual execution evidence; repository inspection alone is insufficient.
+
+## Requirement identifier authority
+
+IDs in this document are the canonical requirement identifiers. `RFQ-001`–`RFQ-006`, `QUOTE-001`, `MRF-001`–`MRF-004`, `SRF-001`–`SRF-002`, `PO-001`–`PO-006`, `FIN-001`–`FIN-006`, `NOTIF-001`–`NOTIF-004` and the other IDs above must be used in new documentation. Page-group labels and ranges refer to this table and are not separate requirements. References to an unlisted identifier are documentation defects and must be corrected rather than inferred.

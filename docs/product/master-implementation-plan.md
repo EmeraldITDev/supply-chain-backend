@@ -14,9 +14,9 @@ The backend provides authentication, MRF/SRF requisitions, RFQs and quotations, 
 4. Maintain cPanel deployment, migration backup and rollback procedures.
 5. Record architectural and business decisions without duplicating implementation details.
 
-The focused PO deletion regression workflow is now implemented. Broader static-analysis, frontend type/lint and isolated E2E gates remain phased work documented in `docs/governance/quality-gates.md`.
+The focused PO deletion regression workflow is now implemented and validated in GitHub Actions on commit `8f40824` with 8 passing tests and 37 assertions. Broader static-analysis, frontend type/lint and isolated E2E gates remain phased work documented in `docs/governance/quality-gates.md`.
 
-Phase 3B adds a narrowly scoped PO document-integrity safeguard: database rollback preserves legacy PO files; post-commit cleanup is best-effort, reference-aware and logged for recovery. The focused workflow covers these cases but still requires PHP-enabled CI execution before the safeguard is marked verified.
+Phase 3B adds a narrowly scoped PO document-integrity safeguard: database rollback preserves legacy PO files; post-commit cleanup is best-effort, reference-aware and logged for recovery. The focused workflow validates the listed cases, while the concurrent reference-check race remains an explicit unresolved risk requiring separate assessment and acceptance.
 
 Phase 4 establishes the documentation-only architecture baseline in `docs/architecture/`. It records verified modules, shared dependencies, frontend/API boundaries, runtime requirements, impact areas and unresolved infrastructure questions. It does not change application behavior or deployment configuration.
 
@@ -27,6 +27,8 @@ Phase 6 establishes the product requirements and master application-flow baselin
 Frontend Phase 6 documentation records the complete `src/App.tsx` route inventory, page-content matrix, navigation map and dedicated route-group specifications under `emerald-supply-chain/docs/pages/`. Frontend pages cross-reference backend-owned requirements instead of duplicating authorization or workflow rules.
 
 Phase 7 establishes the database and API contract baseline in `docs/database/` and `docs/api/`, including domain relationships, migration compatibility, read-only production verification queries, integration safeguards and frontend consumer mapping. It does not assert production schema parity, invent payloads, install tooling or modify application behavior.
+
+Phase 8 reconciles the eleven Phase 5 decisions with implementation status, corrects RFQ and Finance AP lifecycle diagrams, records the accepted REG-001 CI evidence and adds frontend design, component-state, responsive-layout and dedicated page specifications. It is documentation-only; it does not change application behavior, API contracts, migrations, dependencies or production configuration.
 
 Feature work remains unrestricted when approved. Changes must preserve unrelated behavior, identify shared dependencies and include proportionate regression evidence.
 

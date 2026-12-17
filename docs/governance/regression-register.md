@@ -28,6 +28,6 @@
 ### Phase 3B quality baseline
 
 - **PHPStan/Larastan:** Not installed because PHP and Composer are unavailable in this workspace. No dependency versions or Composer changes were introduced.
-- **Frontend:** Existing baseline remains 698 ESLint errors and 94 warnings. A previous build passed, but the latest local rerun was blocked by the installed SWC native-binding error. TypeScript has two isolated issues: the Vitest import in `src/utils/poHelpers.title.test.ts` has no installed Vitest dependency, and the role-parity fixture omits required `User.role`.
+- **Frontend:** Existing baseline remains 698 ESLint errors and 94 warnings. After reinstalling from the existing lockfile, the production build passed; this does not resolve the recorded lint baseline or the two isolated TypeScript issues: missing `vitest` module coverage in `src/utils/poHelpers.title.test.ts` and the role-parity fixture omitting required `User.role`.
 
 Production resolution is distinct from completion of preventive safeguards.

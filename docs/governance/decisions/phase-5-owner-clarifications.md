@@ -19,3 +19,23 @@ This register separates repository evidence from decisions that require an autho
 ## Evidence sources
 
 Primary evidence is in `app/Support/UserRoleNormalizer.php`, `app/Support/ProcurementOperationalRoles.php`, `app/Services/PermissionService.php`, `app/Services/WorkflowStateService.php`, `app/Services/NotificationService.php`, workflow controllers, route files and the Phase 4 architecture documents. Owner responses should be recorded here before implementation changes are approved.
+
+## Phase 5 decision reconciliation
+
+The following eleven owner decisions are the controlling policy baseline for Phase 5. “Owner approved” records policy only; it does not claim that every code path, production configuration or operational control is complete.
+
+| Decision | Approved policy | Implementation / verification position |
+|---|---|---|
+| DEC-001 Role precedence | `supply_chain_role` is the authoritative SCM operational role; normalized legacy role data is fallback only when the authoritative value is unassigned. Conflicts must not silently elevate access. | Owner approved; direct-controller consistency remains incomplete. |
+| DEC-002 Procurement role parity | PM and SCD share the approved operational procurement action set; director-controlled signing/approval remains distinct. | Owner approved; boundary coverage requires continued regression testing. |
+| DEC-003 RFQ evaluation authority | Evaluation is flexible and may be online, offline or hybrid; PM and SCD may independently confirm supplier recommendations. Committee membership grants scoped RFQ access only. | Owner approved; full authorization enforcement remains pending. |
+| DEC-004 Requester scope | MRF/SRF creation is limited to authorized/designated requesters and department scope. | Owner approved; designated-creator configuration remains pending confirmation. |
+| DEC-005 Record retention | Preserve formal procurement records, shared documents and audit history. No age-based permanent deletion or legal-hold rule is invented before retention policy confirmation. | Owner approved; retention period/legal-hold execution remains pending. |
+| DEC-006 Cleanup recovery | Failed post-commit document cleanup is logged and recoverable; bounded automatic retries and admin intervention are approved future behavior. | Approved future enhancement; not implemented. Reference-check concurrency risk remains open. |
+| DEC-007 Finance AP provenance | Provenance is server-attested, activation-bound and fail-closed; historical records do not receive fabricated attestations. | Owner approved; production activation/configuration verification remains controlled. |
+| DEC-008 QuickBooks writes | QuickBooks writes remain disabled until staged reconciliation, explicit approval and production accounting safeguards are complete. | Owner approved; implementation safeguards exist, live enablement remains controlled. |
+| DEC-009 Notification policy | MRF approval/rejection, MRF submission, PO signing, vendor PO issuance and reminder frequency follow the approved policies in `../notifications.md`. | Owner approved; recipient/deduplication verification remains path-specific. |
+| DEC-010 SCM/Finance ownership | SCM owns procurement, contractual terms, delivery verification and procurement documents; Finance AP owns payment requests, approvals, settlement and reconciliation. | Owner approved; external runtime availability remains unverified. |
+| DEC-011 Projects and budgets | Monitoring is the default posture. Mandatory budget blocks, accounting definitions and new approval stages require separate approval and discovery. | Owner approved future direction; enforcement is not claimed. |
+
+The original questions above remain useful implementation and verification prompts, but must not be read as evidence that the corresponding policy is undecided. Any change to an approved policy requires a new owner decision record.

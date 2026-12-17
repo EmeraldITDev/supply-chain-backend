@@ -29,6 +29,7 @@ Frontend page flows, visual specifications and component behavior belong to the 
 - `api/integration-contracts.md` — Finance AP, QuickBooks, storage and email contract boundaries.
 - `api/openapi/README.md` — machine-readable OpenAPI scope and logistics specification anchor.
 - `governance/decisions/phase-5-owner-clarifications.md` — unresolved owner decisions and their release impact.
+- `governance/decisions/phase-5-owner-clarifications.md` — approved decision reconciliation and implementation/verification status.
 - `operations/environment-matrix.md` — verified environments and deployment boundaries.
 - `openapi/logistics-v1.yaml` — retained logistics API contract.
 

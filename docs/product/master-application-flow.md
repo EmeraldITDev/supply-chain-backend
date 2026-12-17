@@ -31,37 +31,45 @@ flowchart LR
   C --> E[Fast-track special path]
   D --> F[Procurement review]
   E --> F
-  F --> G[RFQ / quotations / evaluation]
-  G --> H{Purchase required?}
-  H -- No --> I[Sourcing-only completion]
-  H -- Yes --> J[Applicable MRF/SRF gate]
-  J --> K[PO generation]
-  K --> L[SCD signature]
-  L --> M[Delivery verification]
-  M --> N[Finance AP hand-off]
-  N --> O[Payment/reconciliation]
-  O --> P[Operational/financial closure]
+  F --> G[Department submits RFQ independently]
+  G --> H[Procurement review]
+  H --> I[Vendor recommendations]
+  I --> J[Online, offline or hybrid quotations]
+  J --> K[Flexible technical/commercial committee evaluation]
+  K --> L[PM or SCD independently confirms recommendation]
+  L --> M{Purchase required?}
+  M -- No --> N[Sourcing-only completion]
+  M -- Yes --> O[Applicable MRF/SRF approval route]
+  O --> P[PO generation]
+  P --> Q[SCD signature]
+  Q --> R[Finance AP hand-off when eligible]
+  R --> S{Contractual payment schedule}
+  S -- Advance --> T[Advance payment request/reconciliation]
+  S -- Milestone --> U[Milestone evidence and payment requests]
+  S -- Post-delivery --> V[Delivery/GRN evidence and payment request]
+  S --> W[Operational/financial closure]
 ```
 
-Sourcing-only completion is intentionally separate from purchase-required PO creation. Committee recommendation is not purchasing authority. A fast-track path is a configured exception and must not be generalized into an approval bypass.
+Sourcing-only completion is intentionally separate from purchase-required PO creation. Committee recommendation is not purchasing authority. A fast-track path is a configured exception and must not be generalized into an approval bypass. Finance AP hand-off is not universally blocked on delivery confirmation: advance and milestone contracts follow their persisted contractual schedule, while post-delivery contracts require the applicable delivery/GRN evidence.
 
 ## RFQ variants
 
 ```mermaid
 flowchart TD
-  A[Approved procurement context] --> B[Legacy RFQ]
-  A --> C[Dedicated multi-line RFQ]
-  B --> D[Vendor quotations]
-  C --> E[Line-level assignments and quotations]
-  D --> F[Evaluation / selection]
+  A[Department submits RFQ] --> B[Procurement review]
+  B --> C[Vendor recommendations]
+  C --> D[Online quotation]
+  C --> E[Offline quotation/manual upload]
+  D --> F[Flexible committee evaluation]
   E --> F
-  F --> G{Sourcing-only?}
-  G -- Yes --> H[Record recommendation/completion]
-  G -- No --> I[Return to applicable MRF/SRF purchase gate]
-  I --> J[PO]
+  F --> G[PM or SCD independent confirmation]
+  G --> H{Sourcing-only?}
+  H -- Yes --> I[Record recommendation/completion]
+  H -- No --> J[Applicable MRF/SRF approval route]
+  J --> K[PO generation/signature]
 ```
 
-Legacy and dedicated RFQ states, tables and routes must remain distinguishable. The dedicated committee policy is flexible: online, offline and hybrid evaluation are supported; no fixed quorum or mandatory non-procurement member is assumed.
+Legacy and dedicated RFQ states, tables and routes must remain distinguishable. Departments may submit RFQs independently; procurement review and vendor recommendation precede quotation capture. Flexible Excel import, inline line editing, authorized external supplier selection and manual quotation uploads remain approved requirements where the relevant page/API supports them. No fixed quorum or mandatory non-procurement member is assumed.
 
 ## Vendor and supplier flow
 

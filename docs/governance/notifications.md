@@ -12,6 +12,8 @@
 | Vendor PO issuance | Separate vendor notification with mandatory CC to `procurement@emeraldcfze.com`. | Owner approved; every issuance path still requires verification |
 | Pending approval reminders | At most one reminder per pending approval in any 24-hour period. | Owner approved |
 
+These five rows are the complete owner-approved notification policy set recorded for Phase 5. The implementation inventory below is evidence of delivery paths, not approval of additional recipient rules. SRF, RFQ, logistics and expiry notifications remain implementation-described and require event-specific policy confirmation before their recipients or frequency are changed.
+
 ## Implemented notification inventory
 
 | Event | Implementation | Recipients/channels | Evidence |
