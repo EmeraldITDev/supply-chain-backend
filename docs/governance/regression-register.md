@@ -31,3 +31,10 @@
 - **Frontend:** Existing baseline remains 698 ESLint errors and 94 warnings. After reinstalling from the existing lockfile, the production build passed; this does not resolve the recorded lint baseline or the two isolated TypeScript issues: missing `vitest` module coverage in `src/utils/poHelpers.title.test.ts` and the role-parity fixture omitting required `User.role`.
 
 Production resolution is distinct from completion of preventive safeguards.
+
+## REG-002 — PFI attachment failure at PO Generated
+
+- Reported on 30 December 2026. The supporting upload displayed "Unknown error". The originating HTTP status and root cause still require a redacted response or server log.
+- The client previously discarded non-JSON errors. A replacement also risked overwriting an earlier path and deactivating the prior PFI before insert succeeded.
+- Review changes cover single-file PFI multipart fields, safe HTTP feedback, collision-resistant PFI storage, transactional versioning and best-effort cleanup. Invoice and delivery gates are unchanged.
+- Evidence required: PfiUploadRegressionTest.php, isolated client checks and confirmation that the affected PO lists the uploaded PFI once. Do not blindly retry an ambiguous response.

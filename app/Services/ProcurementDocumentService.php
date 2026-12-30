@@ -7,7 +7,9 @@ use App\Models\ProcurementDocument;
 use App\Models\User;
 use App\Support\DocumentDisplayPayload;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 
 class ProcurementDocumentService
@@ -255,6 +257,35 @@ class ProcurementDocumentService
 
         $disk = config('filesystems.documents_disk', env('DOCUMENTS_DISK', 's3'));
         $directory = $storageDirectory ?? ('procurement-documents/' . date('Y/m') . '/' . $mrf->mrf_id);
+        if ($type === ProcurementDocument::TYPE_PFI) {
+            // A replacement must never overwrite the prior file, even within one second.
+            $name = Str::uuid().'.'.$file->extension();
+            $path = $file->storeAs($directory, $name, $disk);
+            if (! is_string($path) || $path === '') {
+                throw new \RuntimeException('PFI storage failed.');
+            }
+
+            try {
+                $url = $this->fileUrl($path, $disk);
+                return DB::transaction(function () use ($mrf, $type, $file, $path, $url, $user, $vendorId, $metadata) {
+                    MRF::query()->whereKey($mrf->id)->lockForUpdate()->firstOrFail();
+                    return $this->createDocumentRecord(
+                        $mrf, $type, $file->getClientOriginalName(), $path, $url, $user, $vendorId, $metadata
+                    );
+                });
+            } catch (\Throwable $failure) {
+                try {
+                    if (! ProcurementDocument::where('file_path', $path)->exists()
+                        && ! Storage::disk($disk)->delete($path)) {
+                        Log::warning('PFI cleanup failed', ['mrf_id' => $mrf->id, 'path' => $path]);
+                    }
+                } catch (\Throwable $cleanup) {
+                    Log::warning('PFI cleanup needs review', ['mrf_id' => $mrf->id, 'path' => $path]);
+                }
+                throw $failure;
+            }
+        }
+
         $fileName = time() . '_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName());
         $path = $file->storeAs($directory, $fileName, $disk);
         $url = $this->fileUrl($path, $disk);
