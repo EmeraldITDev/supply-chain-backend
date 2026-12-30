@@ -239,9 +239,14 @@ class ProcurementDocumentController extends Controller
                     }
                 }
             } catch (\RuntimeException $e) {
+                if ($type === ProcurementDocument::TYPE_PFI) {
+                    report($e);
+                }
                 $failed[] = array_merge($result, [
                     'status' => 'failed',
-                    'error' => $e->getMessage(),
+                    'error' => $type === ProcurementDocument::TYPE_PFI
+                        ? 'Could not confirm the PFI upload. Refresh the document list before retrying.'
+                        : $e->getMessage(),
                 ]);
             } catch (\Exception $e) {
                 Log::error('Procurement document upload failed', [
@@ -268,6 +273,7 @@ class ProcurementDocumentController extends Controller
 
         if (count($failed) > 0 && count($successful) === 0) {
             return response()->json(array_merge($responseData, [
+                'message' => 'All document uploads failed',
                 'error' => 'All document uploads failed',
                 'code' => 'UPLOAD_FAILED',
             ]), 422);
