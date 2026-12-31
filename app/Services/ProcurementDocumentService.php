@@ -18,7 +18,7 @@ class ProcurementDocumentService
     {
         $query = ProcurementDocument::query()
             ->where('mrf_id', $mrf->id)
-            ->with(['uploader:id,name,email', 'vendor'])
+            ->with(['mrf:id,mrf_id,formatted_id', 'uploader:id,name,email', 'vendor'])
             ->orderByDesc('uploaded_at');
 
         if ($type !== null) {
@@ -345,7 +345,7 @@ class ProcurementDocumentService
 
         return DocumentDisplayPayload::withCamelCaseAliases([
             'id' => $document->id,
-            'mrfId' => $document->mrf_id,
+            'mrfId' => $document->mrf?->mrf_id ?? $document->mrf_id,
             'vendorId' => $document->vendor_id,
             'type' => $document->type,
             'fileName' => $document->file_name,
