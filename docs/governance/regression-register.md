@@ -32,9 +32,20 @@
 
 Production resolution is distinct from completion of preventive safeguards.
 
-## REG-002 — PFI attachment failure at PO Generated
+## REG-002 — Supporting document uploads rejected with HTTP 406
 
-- Reported on 30 December 2026. The supporting upload displayed "Unknown error". The originating HTTP status and root cause still require a redacted response or server log.
-- The client previously discarded non-JSON errors. A replacement also risked overwriting an earlier path and deactivating the prior PFI before insert succeeded.
-- Review changes cover single-file PFI multipart fields, safe HTTP feedback, collision-resistant PFI storage, transactional versioning and best-effort cleanup. Invoice and delivery gates are unchanged.
-- Evidence required: PfiUploadRegressionTest.php, isolated client checks and confirmation that the affected PO lists the uploaded PFI once. Do not blindly retry an ambiguous response.
+**Resolved on 31 December 2026.** The platform owner confirmed successful PFI, waybill and invoice uploads in SCM and successful document uploads in Finance AP and the BD Portal. The confirmed failures were on SCM. The other portals were checked because they share the hosting account.
+
+### Incident and cause
+
+- On 30 December, a PFI attachment at PO Generated displayed “Unknown error”. A waybill upload also failed. The browser later showed HTTP 406 on `POST /api/mrfs/{id}/procurement-documents`. The response contained a success flag and an empty document list. That response did not confirm storage.
+- On 31 December, Apache logged a missing `/etc/cxs/cxscgi.sh` immediately before ModSecurity rule `1010101` denied the upload. The scanner worked on the host as the account owner. Inside the API's Apache jail, the wrapper was missing and `/usr/sbin/cxs` pointed to an unavailable `/etc/cxs/cxs.pl`. The required cPanel Perl interpreter worked.
+- The likely trigger was the 25 December installation of [ModSecurity 2.9.17](https://github.com/owasp-modsecurity/ModSecurity/releases/tag/v2.9.17). Its `@inspectFile` change makes a missing verdict trigger the configured deny rule. The evidence does not establish when the files became inaccessible or whether earlier uploads were scanned.
+
+### Resolution and evidence
+
+The operator backed up the configuration, tested eight selected CXS files in an isolated mount environment, registered those files through cPanel and refreshed the account jail. The scanner returned `1` and exited with code `0` for a harmless file both in isolation and in the actual jail. The owner then confirmed live uploads. Apache isolation and ModSecurity remained enabled. The server repair required no database migration or further application change.
+
+Earlier application safeguards covered single-file PFI multipart fields, HTTP error feedback, collision-resistant storage, transactional version replacement and best-effort cleanup. Retain `PfiUploadRegressionTest.php` and client checks for those behaviors. Invoice and delivery gates remain unchanged. Application tests alone cannot exercise the production Apache jail.
+
+**Follow-up for the hosting administrator.** Use the [upload recovery procedure](../operations/monitoring-and-incident-response.md#reg-002-upload-recovery) after infrastructure changes. Persistence after a restart or upgrade, detection and quarantine behavior, and automated alerting remain unverified. No automated health check was installed as part of this repair.
